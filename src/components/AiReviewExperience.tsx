@@ -121,6 +121,7 @@ export function AiReviewExperience({ slug, card }: AiReviewExperienceProps) {
   const [isListening, setIsListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
+  const reviewBlockRef = useRef<HTMLDivElement | null>(null);
 
   const visitTrackedRef = useRef(false);
   const cacheRef = useRef<Map<string, { text: string; draftId: string }>>(new Map());
@@ -283,6 +284,16 @@ export function AiReviewExperience({ slug, card }: AiReviewExperienceProps) {
     // Rating is the strongest signal: generate immediately, no debounce.
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
     void runGeneration({ rating: value, tags: selectedTags, noteText: note });
+
+    // On small screens the draft sits below the fold: bring it into view so the
+    // customer sees their review appear instead of wondering what happened.
+    window.requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      reviewBlockRef.current?.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+    });
   };
 
   const toggleTag = (tag: string) => {
@@ -503,11 +514,11 @@ export function AiReviewExperience({ slug, card }: AiReviewExperienceProps) {
 
           <div className="space-y-5 px-5 pb-6 pt-5">
             <div className="space-y-1 text-center">
-              <h1 className="font-display text-[22px] font-[640] leading-[1.15] tracking-[-0.032em] text-slate-900">
-                How was your experience?
+              <h1 className="text-balance font-display text-[22px] font-[640] leading-[1.15] tracking-[-0.032em] text-slate-900">
+                {config.welcomeMessage?.trim() || 'How was your experience?'}
               </h1>
               <p className="text-[13px] leading-relaxed text-slate-500">
-                {config.welcomeMessage}
+                Tap a star — your review is written for you in seconds.
               </p>
             </div>
 
@@ -623,7 +634,7 @@ export function AiReviewExperience({ slug, card }: AiReviewExperienceProps) {
 
             {/* Review draft */}
             {rating > 0 && (
-              <div className="animate-fade-slide space-y-2">
+              <div ref={reviewBlockRef} className="animate-fade-slide space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="customer-review-text" className="type-eyebrow">
                     Your review
