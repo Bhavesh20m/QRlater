@@ -1,0 +1,649 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted Owner/Super Admin role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "BootstrapConfig": {
+      "title": "BootstrapConfig",
+      "description": "Immutable one-time Owner bootstrap lock document.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "bootstrappedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerEmail", "bootstrappedAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account and RBAC role record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "retailer", "pending", "suspended"], "maxLength": 20 },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Retailer": {
+      "title": "Retailer",
+      "description": "Authorized or invited retailer business profile and metrics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["invited", "pending", "active", "suspended", "revoked"], "maxLength": 20 },
+        "allowAiReviewConfig": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Owner-issued Gmail invitation token for retailer onboarding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 12, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"], "maxLength": 20 },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "acceptedUid": { "type": "string", "maxLength": 128 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "retailerName", "retailerId", "status", "invitedByUid", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "Card": {
+      "title": "Card",
+      "description": "Physical NFC/QR card inventory record with destination and status state machine.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cardType": { "type": "string", "enum": ["standard_nfc", "metal_nfc", "qr_stand", "sticker_tag"], "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Created", "Available", "Assigned", "Activated", "Change Requested", "Suspended", "Archived"], "maxLength": 32 },
+        "assignedRetailerId": { "type": "string", "maxLength": 128 },
+        "assignedRetailerUid": { "type": "string", "maxLength": 128 },
+        "assignedRetailerName": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "allowedModes": { "type": "array", "description": "Max 3 modes: direct_url, digital_profile, ai_review" },
+        "allowedProfileFields": { "type": "array", "description": "Max 12 enabled profile field keys" },
+        "destinationType": { "type": "string", "enum": ["none", "direct_url", "digital_profile", "ai_review"], "maxLength": 32 },
+        "directUrl": { "type": "string", "maxLength": 2048 },
+        "profileData": { "type": "object" },
+        "activatedByUid": { "type": "string", "maxLength": 128 },
+        "activatedByRetailerId": { "type": "string", "maxLength": 128 },
+        "printingStatus": { "type": "string", "enum": ["unbatched", "in_batch", "print_files_generated", "downloaded", "sent_to_printer", "printing", "printed", "qc_passed", "ready"], "maxLength": 32 },
+        "printingBatchId": { "type": "string", "maxLength": 128 },
+        "printingBatchCode": { "type": "string", "maxLength": 64 },
+        "printingSequence": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "assignedAt": { "type": "string", "format": "date-time" },
+        "activatedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardCode", "slug", "name", "cardType", "status", "allowedModes", "allowedProfileFields", "destinationType", "createdAt", "updatedAt"]
+    },
+    "PublicCard": {
+      "title": "PublicCard",
+      "description": "Non-PII public routing document keyed by unguessable slug for /c/:slug resolution.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "cardName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Created", "Available", "Assigned", "Activated", "Change Requested", "Suspended", "Archived"], "maxLength": 32 },
+        "destinationType": { "type": "string", "enum": ["none", "direct_url", "digital_profile", "ai_review"], "maxLength": 32 },
+        "directUrl": { "type": "string", "maxLength": 2048 },
+        "profileData": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "cardCode", "cardName", "status", "destinationType", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Private customer record isolated from public card routing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "name", "retailerId", "retailerUid", "createdAt", "updatedAt"]
+    },
+    "CardAssignment": {
+      "title": "CardAssignment",
+      "description": "Immutable history record of card assignments, revocations, and transfers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "fromRetailerId": { "type": "string", "maxLength": 128 },
+        "toRetailerId": { "type": "string", "maxLength": 128 },
+        "toRetailerUid": { "type": "string", "maxLength": 128 },
+        "toRetailerName": { "type": "string", "maxLength": 120 },
+        "actionType": { "type": "string", "enum": ["assigned", "revoked", "transferred"], "maxLength": 32 },
+        "wasActivated": { "type": "boolean" },
+        "destinationPreserved": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 500 },
+        "performedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "actionType", "wasActivated", "destinationPreserved", "performedByUid", "createdAt"]
+    },
+    "CardActivation": {
+      "title": "CardActivation",
+      "description": "Immutable record of initial card activation event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationType": { "type": "string", "enum": ["direct_url", "digital_profile", "ai_review"], "maxLength": 32 },
+        "initialDestinationSummary": { "type": "string", "maxLength": 300 },
+        "activatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "slug", "retailerId", "retailerUid", "retailerName", "customerId", "customerName", "destinationType", "activatedAt"]
+    },
+    "LinkChangeRequest": {
+      "title": "LinkChangeRequest",
+      "description": "Retailer request to modify an already-activated card destination pending Owner review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "cardName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "currentDestinationType": { "type": "string", "enum": ["direct_url", "digital_profile", "ai_review"], "maxLength": 32 },
+        "currentSummary": { "type": "string", "maxLength": 500 },
+        "proposedDestinationType": { "type": "string", "enum": ["direct_url", "digital_profile", "ai_review"], "maxLength": 32 },
+        "proposedDirectUrl": { "type": "string", "maxLength": 2048 },
+        "proposedProfileData": { "type": "object" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 20 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "slug", "cardName", "retailerId", "retailerUid", "retailerName", "proposedDestinationType", "status", "createdAt", "updatedAt"]
+    },
+    "CardTransferRequest": {
+      "title": "CardTransferRequest",
+      "description": "Request for Owner-reviewed card reassignment or transfer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "fromRetailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromRetailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toRetailerId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 20 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "fromRetailerId", "fromRetailerUid", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "CommissionRule": {
+      "title": "CommissionRule",
+      "description": "Owner-configured pricing and retailer commission rules by card type and effective date.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cardType": { "type": "string", "enum": ["all", "standard_nfc", "metal_nfc", "qr_stand", "sticker_tag"], "maxLength": 32 },
+        "sellingPrice": { "type": "number" },
+        "commissionType": { "type": "string", "enum": ["flat", "percentage"], "maxLength": 20 },
+        "commissionValue": { "type": "number" },
+        "effectiveFrom": { "type": "string", "maxLength": 32 },
+        "effectiveTo": { "type": "string", "maxLength": 32 },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "cardType", "sellingPrice", "commissionType", "commissionValue", "effectiveFrom", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Card sale record with rule-calculated pricing and commission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "cardType": { "type": "string", "enum": ["standard_nfc", "metal_nfc", "qr_stand", "sticker_tag"], "maxLength": 32 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sellingPrice": { "type": "number" },
+        "commissionRuleId": { "type": "string", "maxLength": 128 },
+        "commissionAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["recorded", "voided"], "maxLength": 20 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "cardType", "retailerId", "retailerUid", "retailerName", "customerId", "customerName", "sellingPrice", "commissionAmount", "paymentStatus", "recordedByUid", "createdAt"]
+    },
+    "CommissionRecord": {
+      "title": "CommissionRecord",
+      "description": "Commission payout ledger record; only Owner can mark paid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "saleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "retailerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["unpaid", "paid"], "maxLength": 20 },
+        "paymentReference": { "type": "string", "maxLength": 160 },
+        "paymentNote": { "type": "string", "maxLength": 300 },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "paidByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "saleId", "cardId", "cardCode", "retailerId", "retailerUid", "retailerName", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "ScanEvent": {
+      "title": "ScanEvent",
+      "description": "Privacy-safe QR scan or NFC visit telemetry without raw IP storage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "source": { "type": "string", "enum": ["qr", "nfc", "direct_web", "unknown"], "maxLength": 24 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "userAgentType": { "type": "string", "enum": ["mobile", "desktop", "tablet", "unknown"], "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "cardCode", "source", "dateKey", "monthKey", "userAgentType", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable activity audit trail record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["owner", "retailer"], "maxLength": 20 },
+        "actionType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetEntityType": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "targetEntityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "beforeSummary": { "type": "string", "maxLength": 400 },
+        "afterSummary": { "type": "string", "maxLength": 400 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorRole", "actionType", "targetEntityType", "targetEntityId", "summary", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global platform configuration managed exclusively by the Owner.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "canonicalDomain": { "type": "string", "maxLength": 255 },
+        "nfcInstructions": { "type": "string", "maxLength": 2000 },
+        "requireCustomerEmail": { "type": "boolean" },
+        "allowRetailerTransferRequests": { "type": "boolean" },
+        "allowRetailerAiReviewConfig": { "type": "boolean" },
+        "defaultAllowedModes": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "canonicalDomain", "nfcInstructions", "requireCustomerEmail", "allowRetailerTransferRequests", "defaultAllowedModes", "updatedAt"]
+    },
+    "AiReviewConfig": {
+      "title": "AiReviewConfig",
+      "description": "Global, retailer, or card-scoped AI Review Experience configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scopeType": { "type": "string", "enum": ["global", "retailer", "card"] },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "googleReviewUrl": { "type": "string", "maxLength": 2048 },
+        "welcomeMessage": { "type": "string", "maxLength": 240 },
+        "allowInternalReviews": { "type": "boolean" },
+        "allowVoiceInput": { "type": "boolean" },
+        "supportedLanguages": { "type": "array" },
+        "feedbackTags": { "type": "array" },
+        "writingStyle": { "type": "string", "enum": ["friendly", "professional", "concise", "warm"] },
+        "dailyCardLimit": { "type": "number" },
+        "dailyGlobalLimit": { "type": "number" },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "retailerUid": { "type": "string", "maxLength": 128 },
+        "cardId": { "type": "string", "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "scopeType", "scopeId", "enabled", "welcomeMessage", "allowInternalReviews", "allowVoiceInput", "supportedLanguages", "feedbackTags", "writingStyle", "dailyCardLimit", "dailyGlobalLimit", "createdAt", "updatedAt"]
+    },
+    "AiReviewDraft": {
+      "title": "AiReviewDraft",
+      "description": "AI-generated customer review draft tied to a scan/session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "retailerUid": { "type": "string", "maxLength": 128 },
+        "language": { "type": "string", "enum": ["en", "hi", "mr", "hinglish"] },
+        "rating": { "type": "number" },
+        "selectedTags": { "type": "array" },
+        "voiceTranscript": { "type": "string", "maxLength": 400 },
+        "generatedText": { "type": "string", "maxLength": 2000 },
+        "editedText": { "type": "string", "maxLength": 2000 },
+        "modelName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["draft", "submitted_internal", "clicked_google"] },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "slug", "language", "rating", "selectedTags", "generatedText", "modelName", "status", "dateKey", "createdAt", "updatedAt"]
+    },
+    "InternalReview": {
+      "title": "InternalReview",
+      "description": "Honest customer review submitted directly on the platform.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "draftId": { "type": "string", "maxLength": 128 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "retailerUid": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["en", "hi", "mr", "hinglish"] },
+        "rating": { "type": "number" },
+        "selectedTags": { "type": "array" },
+        "reviewText": { "type": "string", "minLength": 3, "maxLength": 2000 },
+        "customerConfirmedHonest": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "slug", "businessName", "language", "rating", "selectedTags", "reviewText", "customerConfirmedHonest", "createdAt"]
+    },
+    "ReviewEvent": {
+      "title": "ReviewEvent",
+      "description": "Privacy-safe review funnel analytics event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "retailerUid": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["page_visit", "ai_generated", "internal_submitted", "google_click"] },
+        "rating": { "type": "number" },
+        "language": { "type": "string", "enum": ["en", "hi", "mr", "hinglish"] },
+        "draftId": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cardId", "cardCode", "slug", "eventType", "dateKey", "createdAt"]
+    },
+    "PublicAiReviewConfig": {
+      "title": "PublicAiReviewConfig",
+      "description": "Non-PII public AI Review configuration mirror keyed by card slug.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retailerId": { "type": "string", "maxLength": 128 },
+        "retailerUid": { "type": "string", "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "googleReviewUrl": { "type": "string", "maxLength": 2048 },
+        "welcomeMessage": { "type": "string", "maxLength": 240 },
+        "allowInternalReviews": { "type": "boolean" },
+        "allowVoiceInput": { "type": "boolean" },
+        "supportedLanguages": { "type": "array" },
+        "feedbackTags": { "type": "array" },
+        "writingStyle": { "type": "string", "enum": ["friendly", "professional", "concise", "warm"] },
+        "dailyCardLimit": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "cardId", "enabled", "welcomeMessage", "allowInternalReviews", "allowVoiceInput", "supportedLanguages", "feedbackTags", "writingStyle", "updatedAt"]
+    },
+    "PrintingBatch": {
+      "title": "PrintingBatch",
+      "description": "Variable-data bulk printing batch for physical NFC + QR card production.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "batchName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "printingCompanyName": { "type": "string", "maxLength": 120 },
+        "printingInstructions": { "type": "string", "maxLength": 2000 },
+        "cardCount": { "type": "number" },
+        "workflowStage": { "type": "string", "enum": ["cards_created", "cards_selected", "printing_batch_created", "print_files_generated", "files_downloaded", "sent_to_printing_company", "printing_in_progress", "printing_completed", "quality_check_completed", "cards_ready_for_distribution"] },
+        "layoutConfig": { "type": "object" },
+        "isReprint": { "type": "boolean" },
+        "parentBatchId": { "type": "string", "maxLength": 128 },
+        "parentBatchCode": { "type": "string", "maxLength": 64 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "filesGeneratedAt": { "type": "string", "format": "date-time" },
+        "lastDownloadedAt": { "type": "string", "format": "date-time" },
+        "sentToPrinterAt": { "type": "string", "format": "date-time" },
+        "printedAt": { "type": "string", "format": "date-time" },
+        "qcCompletedAt": { "type": "string", "format": "date-time" },
+        "readyAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "batchCode", "batchName", "cardCount", "workflowStage", "layoutConfig", "isReprint", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PrintingBatchCard": {
+      "title": "PrintingBatchCard",
+      "description": "1:1 sequence-ordered mapping item linking a printing batch to a specific unique card.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "slug": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "cardName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cardType": { "type": "string", "enum": ["standard_nfc", "metal_nfc", "qr_stand", "sticker_tag"] },
+        "sequenceNumber": { "type": "number" },
+        "permanentUrl": { "type": "string", "maxLength": 2048 },
+        "nfcUrl": { "type": "string", "maxLength": 2048 },
+        "qrFilename": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "printingStatus": { "type": "string", "enum": ["unbatched", "in_batch", "print_files_generated", "downloaded", "sent_to_printer", "printing", "printed", "qc_passed", "ready"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "batchId", "cardId", "cardCode", "slug", "cardName", "cardType", "sequenceNumber", "permanentUrl", "nfcUrl", "qrFilename", "printingStatus", "createdAt"]
+    },
+    "PrintingBatchHistory": {
+      "title": "PrintingBatchHistory",
+      "description": "Audit timeline of printing batch stage transitions and file exports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["status_change", "files_generated", "files_downloaded", "reprint_created", "qc_completed"] },
+        "stage": { "type": "string", "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 500 },
+        "performedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "batchId", "eventType", "stage", "performedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "AdminMarker" },
+      "description": "Owner marker documents keyed by Firebase Auth UID."
+    },
+    "/bootstrapConfig/{configId}": {
+      "schema": { "$ref": "BootstrapConfig" },
+      "description": "One-time Owner bootstrap lock document."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "UserAccount" },
+      "description": "User authentication and role profiles."
+    },
+    "/retailers/{retailerId}": {
+      "schema": { "$ref": "Retailer" },
+      "description": "Authorized, invited, pending, and suspended retailer profiles."
+    },
+    "/invitations/{inviteId}": {
+      "schema": { "$ref": "Invitation" },
+      "description": "Retailer Gmail invitation tokens."
+    },
+    "/cards/{cardId}": {
+      "schema": { "$ref": "Card" },
+      "description": "Master NFC and dynamic QR card inventory records."
+    },
+    "/publicCards/{slug}": {
+      "schema": { "$ref": "PublicCard" },
+      "description": "Minimal non-PII public routing records keyed by unguessable slug."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "Customer" },
+      "description": "Private customer contact details separated from public card responses."
+    },
+    "/cardAssignments/{assignmentId}": {
+      "schema": { "$ref": "CardAssignment" },
+      "description": "Historical card assignment, revocation, and transfer logs."
+    },
+    "/cardActivations/{activationId}": {
+      "schema": { "$ref": "CardActivation" },
+      "description": "Immutable card activation history records."
+    },
+    "/linkChangeRequests/{requestId}": {
+      "schema": { "$ref": "LinkChangeRequest" },
+      "description": "Retailer link-change requests awaiting Owner approval."
+    },
+    "/cardTransferRequests/{requestId}": {
+      "schema": { "$ref": "CardTransferRequest" },
+      "description": "Retailer card reassignment/transfer requests awaiting Owner approval."
+    },
+    "/commissionRules/{ruleId}": {
+      "schema": { "$ref": "CommissionRule" },
+      "description": "Owner-configured pricing and retailer commission rules."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "Sale" },
+      "description": "Recorded card sales with server/rule-validated commissions."
+    },
+    "/commissionRecords/{recordId}": {
+      "schema": { "$ref": "CommissionRecord" },
+      "description": "Retailer commission payout ledger."
+    },
+    "/scanEvents/{eventId}": {
+      "schema": { "$ref": "ScanEvent" },
+      "description": "Privacy-safe QR/NFC scan analytics events."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable platform activity audit log."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "PlatformSettings" },
+      "description": "Owner-managed global platform settings."
+    },
+    "/aiReviewConfigs/{configId}": {
+      "schema": { "$ref": "AiReviewConfig" },
+      "description": "AI Review Experience configuration scoped globally, per retailer, or per card."
+    },
+    "/aiReviewDrafts/{draftId}": {
+      "schema": { "$ref": "AiReviewDraft" },
+      "description": "AI-generated customer review drafts."
+    },
+    "/internalReviews/{reviewId}": {
+      "schema": { "$ref": "InternalReview" },
+      "description": "Customer reviews submitted directly on the platform."
+    },
+    "/reviewEvents/{eventId}": {
+      "schema": { "$ref": "ReviewEvent" },
+      "description": "Privacy-safe AI review funnel analytics events."
+    },
+    "/publicAiReviewConfigs/{slug}": {
+      "schema": { "$ref": "PublicAiReviewConfig" },
+      "description": "Non-PII public AI Review config keyed by unguessable card slug."
+    },
+    "/printingBatches/{batchId}": {
+      "schema": { "$ref": "PrintingBatch" },
+      "description": "Owner-managed variable-data card printing batches."
+    },
+    "/printingBatchCards/{itemId}": {
+      "schema": { "$ref": "PrintingBatchCard" },
+      "description": "Per-card sequence mapping entries belonging to printing batches."
+    },
+    "/printingBatchHistory/{entryId}": {
+      "schema": { "$ref": "PrintingBatchHistory" },
+      "description": "Immutable printing batch workflow and download audit history."
+    }
+  }
+}

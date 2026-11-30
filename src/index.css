@@ -1,0 +1,413 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   QRLater design system
+   Apple-inspired: SF-first system typography, tight display tracking, soft
+   layered surfaces, one confident accent, and calm motion. No web-font
+   downloads, no layout shift, no animation libraries.
+   ========================================================================== */
+
+@theme {
+  /* Typography — SF Pro on Apple platforms, Segoe UI on Windows, Inter when
+     installed, then the platform UI stack. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Segoe UI Variable Text", "Segoe UI", Inter, ui-sans-serif, system-ui,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", Inter, ui-sans-serif,
+    system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", "JetBrains Mono",
+    Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Accent — refined iris, deep enough for white text on every surface. */
+  --color-indigo-50: #f3f5ff;
+  --color-indigo-100: #e7eafd;
+  --color-indigo-200: #cfd5fb;
+  --color-indigo-300: #aeb7f7;
+  --color-indigo-400: #8b94f0;
+  --color-indigo-500: #6169e4;
+  --color-indigo-600: #4a53d6;
+  --color-indigo-700: #3a41b6;
+  --color-indigo-800: #2e3494;
+  --color-indigo-900: #262b78;
+  --color-indigo-950: #12143d;
+
+  /* Neutrals — cool graphite instead of flat slate. */
+  --color-slate-50: #f7f8fa;
+  --color-slate-100: #f0f2f6;
+  --color-slate-200: #e5e8ef;
+  --color-slate-300: #d3d8e2;
+  --color-slate-400: #9aa2b2;
+  --color-slate-500: #6b7385;
+  --color-slate-600: #4e5566;
+  --color-slate-700: #3a4050;
+  --color-slate-800: #242936;
+  --color-slate-900: #12151d;
+  --color-slate-950: #0a0c12;
+
+  /* Surfaces & radii */
+  --color-canvas: #f6f7f9;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.95rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+
+  /* Shadows — soft, low-contrast, never muddy */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 6px -2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 2px 4px rgba(16, 24, 40, 0.04), 0 10px 22px -12px rgba(16, 24, 40, 0.16);
+  --shadow-lg: 0 4px 10px -4px rgba(16, 24, 40, 0.06), 0 20px 40px -22px rgba(16, 24, 40, 0.22);
+  --shadow-xl: 0 8px 18px -8px rgba(16, 24, 40, 0.08), 0 32px 64px -28px rgba(16, 24, 40, 0.26);
+
+  /* One easing for the whole product */
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-slate-900);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-size: 0.9375rem; /* 15px — comfortable, not cramped */
+    font-weight: 400;
+    letter-spacing: -0.006em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.022em;
+    font-feature-settings: "ss01" on;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    line-height: 1.12;
+    font-weight: 650;
+  }
+
+  h2 {
+    font-size: 1.3125rem;
+    line-height: 1.2;
+    font-weight: 620;
+  }
+
+  h3 {
+    font-size: 1.0625rem;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+
+  h4 {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  p {
+    letter-spacing: -0.004em;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-feature-settings: "zero" on;
+  }
+
+  /* Focus ring: visible, calm, never a browser default box. */
+  :focus-visible {
+    outline: 2px solid var(--color-indigo-600);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  button,
+  [role="button"],
+  input[type="checkbox"],
+  input[type="radio"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    letter-spacing: -0.004em;
+  }
+
+  ::selection {
+    background: var(--color-indigo-200);
+    color: var(--color-indigo-950);
+  }
+
+  /* Quiet, thin scrollbars that match the surfaces. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-slate-300);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-slate-400);
+  }
+
+  @media (max-width: 640px) {
+    body {
+      font-size: 0.9375rem;
+    }
+    h1 {
+      font-size: 1.5rem;
+    }
+  }
+}
+
+/* ==========================================================================
+   Typography utilities
+   ========================================================================== */
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" on;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@layer components {
+/* Page-level title: the most confident type in the product. */
+.type-page-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.2rem + 1.1vw, 2rem);
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--color-slate-900);
+}
+
+.type-section-title {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 620;
+  letter-spacing: -0.018em;
+  color: var(--color-slate-900);
+}
+
+/* Small uppercase section label. */
+.type-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--color-slate-500);
+}
+
+/* Large dashboard numbers. */
+.type-stat {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.25rem + 0.8vw, 1.875rem);
+  line-height: 1.05;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-slate-900);
+}
+
+.type-label {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: var(--color-slate-700);
+}
+
+.type-caption {
+  font-size: 0.75rem;
+  font-weight: 450;
+  letter-spacing: 0.002em;
+  color: var(--color-slate-500);
+}
+}
+
+/* ==========================================================================
+   Surfaces
+   ========================================================================== */
+
+@layer components {
+
+.surface {
+  background: #fff;
+  border: 1px solid var(--color-slate-200);
+  box-shadow: var(--shadow-xs);
+}
+
+.surface-elevated {
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--color-slate-200) 80%, #fff);
+  box-shadow: var(--shadow-md);
+}
+
+/* Hairline separator that stays crisp on any background. */
+.hairline {
+  border-color: color-mix(in srgb, var(--color-slate-200) 90%, transparent);
+}
+}
+
+/* ==========================================================================
+   Motion primitives
+   ========================================================================== */
+
+@keyframes qr-step-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-step-in { animation: qr-step-in 380ms var(--ease-apple) both; }
+
+@keyframes qr-card-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-card-in { animation: qr-card-in 520ms var(--ease-apple) both; }
+
+@keyframes qr-pop-in {
+  0% { opacity: 0; transform: scale(0.96) translateY(3px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.animate-pop-in { animation: qr-pop-in 260ms var(--ease-apple) both; }
+
+@keyframes qr-star-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.animate-star-pop { animation: qr-star-pop 320ms var(--ease-apple) both; }
+
+@keyframes qr-fade-slide {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-slide { animation: qr-fade-slide 300ms var(--ease-apple) both; }
+
+@keyframes qr-pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+.animate-pulse-dot { animation: qr-pulse-dot 1.2s ease-in-out infinite; }
+
+@keyframes qr-sheen {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(320%); }
+}
+.animate-sheen { position: relative; overflow: hidden; }
+.animate-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: qr-sheen 1.9s var(--ease-apple) infinite;
+  pointer-events: none;
+}
+
+@keyframes qr-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise { animation: qr-rise 480ms var(--ease-apple) both; }
+
+@keyframes qr-row-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-row-in { animation: qr-row-in 320ms var(--ease-apple) both; }
+
+@keyframes qr-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade { animation: qr-fade 200ms ease-out both; }
+
+@keyframes qr-toolbar-in {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-toolbar-in { animation: qr-toolbar-in 260ms var(--ease-apple) both; }
+
+@keyframes qr-number-in {
+  from { opacity: 0; transform: translateY(4px); letter-spacing: -0.02em; }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-number-in { animation: qr-number-in 420ms var(--ease-apple) both; }
+
+/* Staggered card grids: children rise in sequence on mount. */
+.stagger-rise > * { animation: qr-rise 480ms var(--ease-apple) both; }
+.stagger-rise > *:nth-child(2) { animation-delay: 30ms; }
+.stagger-rise > *:nth-child(3) { animation-delay: 60ms; }
+.stagger-rise > *:nth-child(4) { animation-delay: 90ms; }
+.stagger-rise > *:nth-child(5) { animation-delay: 120ms; }
+.stagger-rise > *:nth-child(6) { animation-delay: 150ms; }
+.stagger-rise > *:nth-child(7) { animation-delay: 180ms; }
+.stagger-rise > *:nth-child(8) { animation-delay: 210ms; }
+.stagger-rise > *:nth-child(9) { animation-delay: 240ms; }
+.stagger-rise > *:nth-child(10) { animation-delay: 270ms; }
+
+@layer utilities {
+  /* Press feedback — a 1px dip, never a bounce. */
+  .press {
+    transition: transform 160ms var(--ease-apple), background-color 180ms ease-out,
+      box-shadow 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out;
+    will-change: transform;
+  }
+  .press:active { transform: scale(0.975); }
+
+  .hover-lift {
+    transition: transform 220ms var(--ease-apple), box-shadow 220ms var(--ease-apple),
+      border-color 220ms ease-out;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 36px -24px rgba(16, 24, 40, 0.38);
+  }
+
+  .bar-anim { transition: width 650ms var(--ease-apple); }
+
+  .ease-apple { transition-timing-function: var(--ease-apple); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .press:active { transform: none; }
+  .hover-lift:hover { transform: none; }
+}

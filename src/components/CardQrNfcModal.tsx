@@ -1,0 +1,149 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Download, ExternalLink, FileText, Nfc, QrCode } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog.tsx';
+import { Button } from './ui/button.tsx';
+import { buildQrSvgString, downloadQrPng, downloadQrSvg, downloadSinglePrintPdf } from '../lib/qrRenderer.ts';
+import { buildPermanentCardUrl } from '../shared/validation.ts';
+import { DEFAULT_QR_DESIGN, type CardRecord } from '../types/platform.ts';
+
+interface CardQrNfcModalProps {
+  card: CardRecord | null;
+  baseUrl: string;
+  nfcInstructions?: string;
+  open: boolean;
+  onClose: () => void;
+}
+
+export function CardQrNfcModal({
+  card,
+  baseUrl,
+  nfcInstructions,
+  open,
+  onClose,
+}: CardQrNfcModalProps) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [busyExport, setBusyExport] = useState(false);
+
+  const permanentUrl = useMemo(() => {
+    if (!card) return '';
+    return buildPermanentCardUrl(baseUrl || window.location.origin, card.slug);
+  }, [baseUrl, card]);
+
+  const svgMarkup = useMemo(() => {
+    if (!permanentUrl) return '';
+    return buildQrSvgString(permanentUrl, { ...DEFAULT_QR_DESIGN, size: 220 });
+  }, [permanentUrl]);
+
+  if (!card) return null;
+
+  const copyPermanentUrl = async () => {
+    await navigator.clipboard.writeText(permanentUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
+  };
+
+  const handlePng = async () => {
+    setBusyExport(true);
+    try {
+      await downloadQrPng(permanentUrl, DEFAULT_QR_DESIGN, card.cardCode, 1024);
+    } finally {
+      setBusyExport(false);
+    }
+  };
+
+  const handleSvg = () => {
+    downloadQrSvg(permanentUrl, DEFAULT_QR_DESIGN, card.cardCode);
+  };
+
+  const handlePdf = async () => {
+    setBusyExport(true);
+    try {
+      await downloadSinglePrintPdf(permanentUrl, DEFAULT_QR_DESIGN, {
+        widthInches: 3.5,
+        heightInches: 2,
+        businessName: card.name,
+        instructionText: `Card ID: ${card.cardCode}`,
+        qrName: card.cardCode,
+      });
+    } finally {
+      setBusyExport(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <QrCode className="h-5 w-5 text-indigo-600" />
+            Permanent QR &amp; NFC Card Package — {card.cardCode}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-5 mt-2">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-4">
+            <div
+              className="w-[180px] h-[180px] flex items-center justify-center"
+              dangerouslySetInnerHTML={{ __html: svgMarkup }}
+            />
+            <span className="mt-2 font-mono text-xs text-slate-600">{card.cardCode}</span>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Shared Permanent QR &amp; NFC URL
+              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <code className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800 break-all">
+                  {permanentUrl}
+                </code>
+                <Button type="button" size="sm" variant="outline" onClick={() => void copyPermanentUrl()}>
+                  {copiedUrl ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                Both the printed QR code and NFC NDEF tag encode this permanent URL. Updating the destination never changes this link.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={busyExport} onClick={() => void handlePng()}>
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                PNG
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={handleSvg}>
+                <Download className="h-3.5 w-3.5 mr-1.5" />
+                SVG
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={busyExport} onClick={() => void handlePdf()}>
+                <FileText className="h-3.5 w-3.5 mr-1.5" />
+                Print PDF (3.5×2&quot;)
+              </Button>
+              <a
+                href={`/c/${card.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+              >
+                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                Test /c/{card.slug.slice(0, 8)}…
+              </a>
+            </div>
+
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-900">
+                <Nfc className="h-4 w-4 text-indigo-600" />
+                NFC Tag Programming Instructions
+              </div>
+              <pre className="mt-1.5 whitespace-pre-wrap font-sans text-xs text-slate-700 leading-relaxed">
+                {nfcInstructions ||
+                  'Write an NDEF URL record containing the exact Permanent Card URL above using NFC Tools or your hardware encoder.'}
+              </pre>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,1524 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL HARDENED PRIMITIVES (Phase 3)
+    // =========================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 8 && slug.size() <= 64 && slug.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCardCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 64 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidHttpUrl(url) {
+      return url is string && url.size() <= 2048 && (url == '' || url.matches('^https?://[^\\s]+$'));
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data) || isValidHttpUrl(data[field]);
+    }
+
+    function isBootstrappedOwnerEmail() {
+      return isEmailVerified() && request.auth.token.email == 'bhaveshmahajan2097@gmail.com';
+    }
+
+    function isOwner() {
+      return isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasRetailerUserDoc() {
+      return isEmailVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'retailer'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.retailerId is string;
+    }
+
+    function currentRetailerId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.retailerId;
+    }
+
+    function isActiveRetailer() {
+      return hasRetailerUserDoc()
+        && exists(/databases/$(database)/documents/retailers/$(currentRetailerId()))
+        && get(/databases/$(database)/documents/retailers/$(currentRetailerId())).data.status == 'active'
+        && get(/databases/$(database)/documents/retailers/$(currentRetailerId())).data.uid == request.auth.uid;
+    }
+
+    function isValidProfileData(p) {
+      return p is map
+        && p.keys().hasOnly([
+          'displayName', 'businessName', 'bio', 'avatarUrl',
+          'website', 'instagram', 'linkedin', 'whatsapp',
+          'googleReview', 'emailPublic', 'phonePublic'
+        ])
+        && isOptionalStr(p, 'displayName', 120)
+        && isOptionalStr(p, 'businessName', 120)
+        && isOptionalStr(p, 'bio', 400)
+        && isValidOptionalUrl(p, 'avatarUrl')
+        && isValidOptionalUrl(p, 'website')
+        && isValidOptionalUrl(p, 'instagram')
+        && isValidOptionalUrl(p, 'linkedin')
+        && isOptionalStr(p, 'whatsapp', 200)
+        && isValidOptionalUrl(p, 'googleReview')
+        && isOptionalStr(p, 'emailPublic', 200)
+        && isOptionalStr(p, 'phonePublic', 40);
+    }
+
+    // =========================================================
+    // ENTITY VALIDATION BLUEPRINTS (Pillar 2)
+    // =========================================================
+
+    function isValidAdminMarker(data, uidParam) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid == uidParam
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBootstrapConfig(data) {
+      return data.keys().hasAll(['ownerUid', 'ownerEmail', 'bootstrappedAt'])
+        && data.keys().hasOnly(['ownerUid', 'ownerEmail', 'bootstrappedAt'])
+        && isValidId(data.ownerUid)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 200
+        && data.bootstrappedAt is timestamp;
+    }
+
+    function isValidUserAccount(data, uidParam) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'retailerId', 'inviteId', 'invitedByUid', 'createdAt', 'updatedAt'])
+        && data.uid == uidParam
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['owner', 'retailer', 'pending', 'suspended']
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'inviteId', 128)
+        && isOptionalStr(data, 'invitedByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPendingInviteClaim(inviteId, email, retailerId, invitedByUid) {
+      return isValidId(inviteId)
+        && exists(/databases/$(database)/documents/invitations/$(inviteId))
+        && get(/databases/$(database)/documents/invitations/$(inviteId)).data.email == email
+        && get(/databases/$(database)/documents/invitations/$(inviteId)).data.status == 'pending'
+        && get(/databases/$(database)/documents/invitations/$(inviteId)).data.expiresAt > request.time
+        && get(/databases/$(database)/documents/invitations/$(inviteId)).data.retailerId == retailerId
+        && get(/databases/$(database)/documents/invitations/$(inviteId)).data.invitedByUid == invitedByUid
+        && getAfter(/databases/$(database)/documents/invitations/$(inviteId)).data.status == 'accepted';
+    }
+
+    function isValidRetailer(data, idParam) {
+      return data.keys().hasAll(['id', 'name', 'email', 'status', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'email', 'phone', 'companyName', 'status', 'allowAiReviewConfig', 'notes', 'createdByUid', 'approvedByUid', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isOptionalStr(data, 'uid', 128)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isOptionalStr(data, 'phone', 40)
+        && isOptionalStr(data, 'companyName', 120)
+        && data.status in ['invited', 'pending', 'active', 'suspended', 'revoked']
+        && (!('allowAiReviewConfig' in data) || data.allowAiReviewConfig is bool)
+        && isOptionalStr(data, 'notes', 500)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && isOptionalStr(data, 'approvedByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data, idParam) {
+      return data.keys().hasAll(['id', 'email', 'retailerName', 'retailerId', 'status', 'invitedByUid', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'retailerName', 'retailerId', 'status', 'invitedByUid', 'acceptedUid', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id) && data.id.size() >= 12
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 120
+        && isValidId(data.retailerId)
+        && data.status in ['pending', 'accepted', 'revoked', 'expired']
+        && isValidId(data.invitedByUid)
+        && isOptionalStr(data, 'acceptedUid', 128)
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCard(data, idParam) {
+      return data.keys().hasAll([
+          'id', 'cardCode', 'slug', 'name', 'cardType', 'status',
+          'allowedModes', 'allowedProfileFields', 'destinationType',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'cardCode', 'slug', 'name', 'cardType', 'status',
+          'assignedRetailerId', 'assignedRetailerUid', 'assignedRetailerName',
+          'customerId', 'customerName', 'allowedModes', 'allowedProfileFields',
+          'destinationType', 'directUrl', 'profileData',
+          'activatedByUid', 'activatedByRetailerId',
+          'printingStatus', 'printingBatchId', 'printingBatchCode', 'printingSequence',
+          'createdAt', 'assignedAt', 'activatedAt', 'updatedAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.cardType in ['standard_nfc', 'metal_nfc', 'qr_stand', 'sticker_tag']
+        && data.status in ['Created', 'Available', 'Assigned', 'Activated', 'Change Requested', 'Suspended', 'Archived']
+        && isOptionalStr(data, 'assignedRetailerId', 128)
+        && isOptionalStr(data, 'assignedRetailerUid', 128)
+        && isOptionalStr(data, 'assignedRetailerName', 120)
+        && isOptionalStr(data, 'customerId', 128)
+        && isOptionalStr(data, 'customerName', 120)
+        && data.allowedModes is list && data.allowedModes.size() >= 1 && data.allowedModes.size() <= 3
+        && data.allowedModes.hasOnly(['direct_url', 'digital_profile', 'ai_review'])
+        && data.allowedProfileFields is list && data.allowedProfileFields.size() <= 12
+        && data.allowedProfileFields.hasOnly([
+          'displayName', 'businessName', 'bio', 'avatarUrl',
+          'website', 'instagram', 'linkedin', 'whatsapp',
+          'googleReview', 'emailPublic', 'phonePublic'
+        ])
+        && data.destinationType in ['none', 'direct_url', 'digital_profile', 'ai_review']
+        && isValidOptionalUrl(data, 'directUrl')
+        && (!('profileData' in data) || isValidProfileData(data.profileData))
+        && isOptionalStr(data, 'activatedByUid', 128)
+        && isOptionalStr(data, 'activatedByRetailerId', 128)
+        && (!('printingStatus' in data) || data.printingStatus in ['unbatched', 'in_batch', 'print_files_generated', 'downloaded', 'sent_to_printer', 'printing', 'printed', 'qc_passed', 'ready'])
+        && isOptionalStr(data, 'printingBatchId', 128)
+        && isOptionalStr(data, 'printingBatchCode', 64)
+        && (!('printingSequence' in data) || (data.printingSequence is number && data.printingSequence >= 1 && data.printingSequence <= 100000))
+        && data.createdAt is timestamp
+        && (!('assignedAt' in data) || data.assignedAt is timestamp)
+        && (!('activatedAt' in data) || data.activatedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicCard(data, slugParam) {
+      return data.keys().hasAll(['slug', 'cardCode', 'cardName', 'status', 'destinationType', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'cardCode', 'cardName', 'status', 'destinationType', 'directUrl', 'profileData', 'updatedAt'])
+        && data.slug == slugParam
+        && isValidSlug(data.slug)
+        && isValidCardCode(data.cardCode)
+        && data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 120
+        && data.status in ['Created', 'Available', 'Assigned', 'Activated', 'Change Requested', 'Suspended', 'Archived']
+        && data.destinationType in ['none', 'direct_url', 'digital_profile', 'ai_review']
+        && isValidOptionalUrl(data, 'directUrl')
+        && (!('profileData' in data) || isValidProfileData(data.profileData))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardSlugIndex(data, slugParam) {
+      return data.keys().hasAll(['slug', 'cardId', 'cardCode', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'cardId', 'cardCode', 'assignedRetailerUid', 'updatedAt'])
+        && data.slug == slugParam
+        && isValidSlug(data.slug)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isOptionalStr(data, 'assignedRetailerUid', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'name', 'retailerId', 'retailerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'name', 'email', 'businessName', 'retailerId', 'retailerUid', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalStr(data, 'email', 200)
+        && isOptionalStr(data, 'businessName', 120)
+        && isValidId(data.retailerId)
+        && isValidId(data.retailerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardAssignment(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'actionType', 'wasActivated', 'destinationPreserved', 'performedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'fromRetailerId', 'toRetailerId', 'toRetailerUid', 'toRetailerName', 'actionType', 'wasActivated', 'destinationPreserved', 'note', 'performedByUid', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isOptionalStr(data, 'fromRetailerId', 128)
+        && isOptionalStr(data, 'toRetailerId', 128)
+        && isOptionalStr(data, 'toRetailerUid', 128)
+        && isOptionalStr(data, 'toRetailerName', 120)
+        && data.actionType in ['assigned', 'revoked', 'transferred']
+        && data.wasActivated is bool
+        && data.destinationPreserved is bool
+        && isOptionalStr(data, 'note', 500)
+        && isValidId(data.performedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCardActivation(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'slug', 'retailerId', 'retailerUid', 'retailerName', 'customerId', 'customerName', 'destinationType', 'activatedAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'slug', 'retailerId', 'retailerUid', 'retailerName', 'customerId', 'customerName', 'destinationType', 'initialDestinationSummary', 'activatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && isValidId(data.retailerId)
+        && isValidId(data.retailerUid)
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 120
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.destinationType in ['direct_url', 'digital_profile', 'ai_review']
+        && isOptionalStr(data, 'initialDestinationSummary', 300)
+        && data.activatedAt is timestamp;
+    }
+
+    function isValidLinkChangeRequest(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'slug', 'cardName', 'retailerId', 'retailerUid', 'retailerName', 'proposedDestinationType', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'cardId', 'cardCode', 'slug', 'cardName', 'retailerId', 'retailerUid', 'retailerName',
+          'currentDestinationType', 'currentSummary', 'proposedDestinationType', 'proposedDirectUrl', 'proposedProfileData',
+          'reason', 'status', 'adminNote', 'reviewedByUid', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 120
+        && isValidId(data.retailerId)
+        && isValidId(data.retailerUid)
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 120
+        && (!('currentDestinationType' in data) || data.currentDestinationType in ['direct_url', 'digital_profile', 'ai_review'])
+        && isOptionalStr(data, 'currentSummary', 500)
+        && data.proposedDestinationType in ['direct_url', 'digital_profile', 'ai_review']
+        && isValidOptionalUrl(data, 'proposedDirectUrl')
+        && (!('proposedProfileData' in data) || isValidProfileData(data.proposedProfileData))
+        && isOptionalStr(data, 'reason', 500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptionalStr(data, 'adminNote', 500)
+        && isOptionalStr(data, 'reviewedByUid', 128)
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardTransferRequest(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'fromRetailerId', 'fromRetailerUid', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'fromRetailerId', 'fromRetailerUid', 'toRetailerId', 'reason', 'status', 'adminNote', 'reviewedByUid', 'reviewedAt', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidId(data.fromRetailerId)
+        && isValidId(data.fromRetailerUid)
+        && isOptionalStr(data, 'toRetailerId', 128)
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptionalStr(data, 'adminNote', 500)
+        && isOptionalStr(data, 'reviewedByUid', 128)
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommissionRule(data, idParam) {
+      return data.keys().hasAll(['id', 'name', 'cardType', 'sellingPrice', 'commissionType', 'commissionValue', 'effectiveFrom', 'isActive', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'cardType', 'sellingPrice', 'commissionType', 'commissionValue', 'effectiveFrom', 'effectiveTo', 'isActive', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.cardType in ['all', 'standard_nfc', 'metal_nfc', 'qr_stand', 'sticker_tag']
+        && data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 100000
+        && data.commissionType in ['flat', 'percentage']
+        && data.commissionValue is number && data.commissionValue >= 0 && data.commissionValue <= 100000
+        && (data.commissionType != 'percentage' || data.commissionValue <= 100)
+        && data.effectiveFrom is string && data.effectiveFrom.size() >= 10 && data.effectiveFrom.size() <= 32
+        && isOptionalStr(data, 'effectiveTo', 32)
+        && data.isActive is bool
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'cardType', 'retailerId', 'retailerUid', 'retailerName', 'customerId', 'customerName', 'sellingPrice', 'commissionAmount', 'paymentStatus', 'recordedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'cardType', 'retailerId', 'retailerUid', 'retailerName', 'customerId', 'customerName', 'sellingPrice', 'commissionRuleId', 'commissionAmount', 'paymentStatus', 'recordedByUid', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && data.cardType in ['standard_nfc', 'metal_nfc', 'qr_stand', 'sticker_tag']
+        && isValidId(data.retailerId)
+        && isValidId(data.retailerUid)
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 120
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 100000
+        && isOptionalStr(data, 'commissionRuleId', 128)
+        && data.commissionAmount is number && data.commissionAmount >= 0 && data.commissionAmount <= 100000
+        && data.paymentStatus in ['recorded', 'voided']
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommissionRecord(data, idParam) {
+      return data.keys().hasAll(['id', 'saleId', 'cardId', 'cardCode', 'retailerId', 'retailerUid', 'retailerName', 'amount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'saleId', 'cardId', 'cardCode', 'retailerId', 'retailerUid', 'retailerName', 'amount', 'status', 'paymentReference', 'paymentNote', 'paidAt', 'paidByUid', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.saleId)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidId(data.retailerId)
+        && isValidId(data.retailerUid)
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 120
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000
+        && data.status in ['unpaid', 'paid']
+        && isOptionalStr(data, 'paymentReference', 160)
+        && isOptionalStr(data, 'paymentNote', 300)
+        && (!('paidAt' in data) || data.paidAt is timestamp)
+        && isOptionalStr(data, 'paidByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScanEvent(data, idParam) {
+      return data.keys().hasAll(['id', 'slug', 'cardCode', 'source', 'dateKey', 'monthKey', 'userAgentType', 'createdAt'])
+        && data.keys().hasOnly(['id', 'slug', 'cardCode', 'source', 'dateKey', 'monthKey', 'userAgentType', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidSlug(data.slug)
+        && isValidCardCode(data.cardCode)
+        && data.source in ['qr', 'nfc', 'direct_web', 'unknown']
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthKey is string && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.userAgentType in ['mobile', 'desktop', 'tablet', 'unknown']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, idParam) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorRole', 'actionType', 'targetEntityType', 'targetEntityId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorRole', 'actionType', 'targetEntityType', 'targetEntityId', 'summary', 'beforeSummary', 'afterSummary', 'referenceId', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && data.actorRole in ['owner', 'retailer']
+        && data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 64
+        && data.targetEntityType is string && data.targetEntityType.size() >= 2 && data.targetEntityType.size() <= 48
+        && data.targetEntityId is string && data.targetEntityId.size() >= 1 && data.targetEntityId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && isOptionalStr(data, 'beforeSummary', 400)
+        && isOptionalStr(data, 'afterSummary', 400)
+        && isOptionalStr(data, 'referenceId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll(['brandName', 'canonicalDomain', 'nfcInstructions', 'requireCustomerEmail', 'allowRetailerTransferRequests', 'defaultAllowedModes', 'updatedAt'])
+        && data.keys().hasOnly(['brandName', 'canonicalDomain', 'nfcInstructions', 'requireCustomerEmail', 'allowRetailerTransferRequests', 'allowRetailerAiReviewConfig', 'defaultAllowedModes', 'updatedByUid', 'updatedAt'])
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.canonicalDomain is string && data.canonicalDomain.size() <= 255
+        && data.nfcInstructions is string && data.nfcInstructions.size() <= 2000
+        && data.requireCustomerEmail is bool
+        && data.allowRetailerTransferRequests is bool
+        && (!('allowRetailerAiReviewConfig' in data) || data.allowRetailerAiReviewConfig is bool)
+        && data.defaultAllowedModes is list && data.defaultAllowedModes.size() >= 1 && data.defaultAllowedModes.size() <= 3
+        && data.defaultAllowedModes.hasOnly(['direct_url', 'digital_profile', 'ai_review'])
+        && isOptionalStr(data, 'updatedByUid', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiReviewConfig(data, idParam) {
+      return data.keys().hasAll(['id', 'scopeType', 'scopeId', 'enabled', 'welcomeMessage', 'allowInternalReviews', 'allowVoiceInput', 'supportedLanguages', 'feedbackTags', 'writingStyle', 'dailyCardLimit', 'dailyGlobalLimit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'scopeType', 'scopeId', 'enabled', 'businessName', 'logoUrl',
+          'googleReviewUrl', 'welcomeMessage', 'allowInternalReviews', 'allowVoiceInput',
+          'supportedLanguages', 'feedbackTags', 'writingStyle', 'dailyCardLimit',
+          'dailyGlobalLimit', 'retailerId', 'retailerUid', 'cardId', 'updatedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && data.scopeType in ['global', 'retailer', 'card']
+        && isValidId(data.scopeId)
+        && data.enabled is bool
+        && isOptionalStr(data, 'businessName', 120)
+        && isValidOptionalUrl(data, 'logoUrl')
+        && isValidOptionalUrl(data, 'googleReviewUrl')
+        && data.welcomeMessage is string && data.welcomeMessage.size() >= 1 && data.welcomeMessage.size() <= 240
+        && data.allowInternalReviews is bool
+        && data.allowVoiceInput is bool
+        && data.supportedLanguages is list && data.supportedLanguages.size() >= 1 && data.supportedLanguages.size() <= 4
+        && data.supportedLanguages.hasOnly(['en', 'hi', 'mr', 'hinglish'])
+        && data.feedbackTags is list && data.feedbackTags.size() >= 1 && data.feedbackTags.size() <= 16
+        && data.writingStyle in ['friendly', 'professional', 'concise', 'warm']
+        && data.dailyCardLimit is number && data.dailyCardLimit >= 1 && data.dailyCardLimit <= 500
+        && data.dailyGlobalLimit is number && data.dailyGlobalLimit >= 1 && data.dailyGlobalLimit <= 10000
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'retailerUid', 128)
+        && isOptionalStr(data, 'cardId', 128)
+        && isOptionalStr(data, 'updatedByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicAiReviewConfig(data, slugParam) {
+      return data.keys().hasAll(['slug', 'cardId', 'enabled', 'welcomeMessage', 'allowInternalReviews', 'allowVoiceInput', 'supportedLanguages', 'feedbackTags', 'writingStyle', 'updatedAt'])
+        && data.keys().hasOnly([
+          'slug', 'cardId', 'retailerId', 'retailerUid', 'enabled', 'businessName', 'logoUrl',
+          'googleReviewUrl', 'welcomeMessage', 'allowInternalReviews', 'allowVoiceInput',
+          'supportedLanguages', 'feedbackTags', 'writingStyle', 'dailyCardLimit', 'updatedAt'
+        ])
+        && data.slug == slugParam
+        && isValidSlug(data.slug)
+        && isValidId(data.cardId)
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'retailerUid', 128)
+        && data.enabled is bool
+        && isOptionalStr(data, 'businessName', 120)
+        && isValidOptionalUrl(data, 'logoUrl')
+        && isValidOptionalUrl(data, 'googleReviewUrl')
+        && data.welcomeMessage is string && data.welcomeMessage.size() >= 1 && data.welcomeMessage.size() <= 240
+        && data.allowInternalReviews is bool
+        && data.allowVoiceInput is bool
+        && data.supportedLanguages is list && data.supportedLanguages.size() >= 1 && data.supportedLanguages.size() <= 4
+        && data.supportedLanguages.hasOnly(['en', 'hi', 'mr', 'hinglish'])
+        && data.feedbackTags is list && data.feedbackTags.size() >= 1 && data.feedbackTags.size() <= 16
+        && data.writingStyle in ['friendly', 'professional', 'concise', 'warm']
+        && (!('dailyCardLimit' in data) || (data.dailyCardLimit is number && data.dailyCardLimit >= 1 && data.dailyCardLimit <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiReviewDraft(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'slug', 'language', 'rating', 'selectedTags', 'generatedText', 'modelName', 'status', 'dateKey', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'slug', 'retailerId', 'retailerUid', 'language', 'rating', 'selectedTags', 'voiceTranscript', 'generatedText', 'editedText', 'modelName', 'status', 'dateKey', 'createdAt', 'updatedAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'retailerUid', 128)
+        && data.language in ['en', 'hi', 'mr', 'hinglish']
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.selectedTags is list && data.selectedTags.size() <= 12
+        && isOptionalStr(data, 'voiceTranscript', 400)
+        && data.generatedText is string && data.generatedText.size() >= 3 && data.generatedText.size() <= 2000
+        && isOptionalStr(data, 'editedText', 2000)
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80
+        && data.status in ['draft', 'submitted_internal', 'clicked_google']
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInternalReview(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'slug', 'businessName', 'language', 'rating', 'selectedTags', 'reviewText', 'customerConfirmedHonest', 'createdAt'])
+        && data.keys().hasOnly(['id', 'draftId', 'cardId', 'cardCode', 'slug', 'retailerId', 'retailerUid', 'businessName', 'language', 'rating', 'selectedTags', 'reviewText', 'customerConfirmedHonest', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isOptionalStr(data, 'draftId', 128)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'retailerUid', 128)
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.language in ['en', 'hi', 'mr', 'hinglish']
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.selectedTags is list && data.selectedTags.size() <= 12
+        && data.reviewText is string && data.reviewText.size() >= 3 && data.reviewText.size() <= 2000
+        && data.customerConfirmedHonest == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReviewEvent(data, idParam) {
+      return data.keys().hasAll(['id', 'cardId', 'cardCode', 'slug', 'eventType', 'dateKey', 'createdAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardCode', 'slug', 'retailerId', 'retailerUid', 'eventType', 'rating', 'language', 'draftId', 'dateKey', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && isOptionalStr(data, 'retailerId', 128)
+        && isOptionalStr(data, 'retailerUid', 128)
+        && data.eventType in ['page_visit', 'ai_generated', 'internal_submitted', 'google_click']
+        && (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5))
+        && (!('language' in data) || data.language in ['en', 'hi', 'mr', 'hinglish'])
+        && isOptionalStr(data, 'draftId', 128)
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isRetailerAllowedAiConfig() {
+      return isActiveRetailer()
+        && (!('allowAiReviewConfig' in get(/databases/$(database)/documents/retailers/$(currentRetailerId())).data)
+            || get(/databases/$(database)/documents/retailers/$(currentRetailerId())).data.allowAiReviewConfig == true)
+        && (!exists(/databases/$(database)/documents/platformSettings/global)
+            || !('allowRetailerAiReviewConfig' in get(/databases/$(database)/documents/platformSettings/global).data)
+            || get(/databases/$(database)/documents/platformSettings/global).data.allowRetailerAiReviewConfig == true);
+    }
+
+    function isValidCommonQrBatch(data, idParam) {
+      return data.keys().hasAll([
+        'id', 'batchCode', 'retailerId', 'retailerName', 'cardIds', 'cardCodes',
+        'totalCards', 'configuredCount', 'pendingCount', 'failedCount', 'status',
+        'commonQrTokenHash', 'createdByUid', 'createdAt', 'updatedAt', 'lastActivityAt'
+      ])
+        && data.keys().hasOnly([
+          'id', 'batchCode', 'retailerId', 'retailerUid', 'retailerName', 'cardIds', 'cardCodes',
+          'totalCards', 'configuredCount', 'pendingCount', 'failedCount', 'status',
+          'commonQrTokenHash', 'commonQrToken', 'commonQrUrl', 'createdByUid',
+          'createdAt', 'updatedAt', 'lastActivityAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && data.batchCode is string && data.batchCode.size() >= 3 && data.batchCode.size() <= 64
+        && isValidId(data.retailerId)
+        && (!('retailerUid' in data) || isValidId(data.retailerUid))
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 160
+        && data.cardIds is list && data.cardIds.size() >= 1 && data.cardIds.size() <= 500
+        && data.cardCodes is list && data.cardCodes.size() == data.cardIds.size()
+        && data.totalCards is int && data.totalCards >= 1 && data.totalCards <= 500
+        && data.configuredCount is int && data.configuredCount >= 0 && data.configuredCount <= data.totalCards
+        && data.pendingCount is int && data.pendingCount >= 0 && data.pendingCount <= data.totalCards
+        && data.failedCount is int && data.failedCount >= 0 && data.failedCount <= data.totalCards
+        && data.status in ['active', 'completed', 'suspended', 'revoked']
+        && data.commonQrTokenHash is string && data.commonQrTokenHash.size() == 64
+        && isOptionalStr(data, 'commonQrToken', 128)
+        && isOptionalStr(data, 'commonQrUrl', 2048)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastActivityAt is timestamp;
+    }
+
+    function isValidBatchCardSetup(data, idParam) {
+      return data.keys().hasAll([
+        'id', 'batchId', 'retailerUid', 'cardId', 'cardCode', 'sequenceNumber',
+        'setupStatus', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'id', 'batchId', 'retailerUid', 'cardId', 'cardCode', 'sequenceNumber',
+          'setupStatus', 'reservedByUid', 'reservedAt', 'reservationId',
+          'reservationExpiresAt', 'configuredAt', 'configuredByUid', 'failureReason',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.batchId)
+        && isValidId(data.retailerUid)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && data.sequenceNumber is int && data.sequenceNumber >= 1 && data.sequenceNumber <= 500
+        && data.setupStatus in ['pending', 'in_progress', 'configured', 'failed']
+        && isOptionalStr(data, 'reservedByUid', 128)
+        && isOptionalStr(data, 'reservationId', 128)
+        && isOptionalStr(data, 'configuredByUid', 128)
+        && isOptionalStr(data, 'failureReason', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrintingBatch(data, idParam) {
+      return data.keys().hasAll([
+          'id', 'batchCode', 'batchName', 'cardCount', 'workflowStage',
+          'layoutConfig', 'isReprint', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'batchCode', 'batchName', 'printingCompanyName', 'printingInstructions',
+          'cardCount', 'workflowStage', 'layoutConfig', 'isReprint',
+          'parentBatchId', 'parentBatchCode', 'createdByUid',
+          'filesGeneratedAt', 'lastDownloadedAt', 'sentToPrinterAt',
+          'printedAt', 'qcCompletedAt', 'readyAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidCardCode(data.batchCode)
+        && data.batchName is string && data.batchName.size() >= 1 && data.batchName.size() <= 120
+        && isOptionalStr(data, 'printingCompanyName', 120)
+        && isOptionalStr(data, 'printingInstructions', 2000)
+        && data.cardCount is number && data.cardCount >= 1 && data.cardCount <= 2000
+        && data.workflowStage in [
+          'cards_created', 'cards_selected', 'printing_batch_created',
+          'print_files_generated', 'files_downloaded', 'sent_to_printing_company',
+          'printing_in_progress', 'printing_completed', 'quality_check_completed',
+          'cards_ready_for_distribution'
+        ]
+        && data.layoutConfig is map
+        && data.isReprint is bool
+        && isOptionalStr(data, 'parentBatchId', 128)
+        && isOptionalStr(data, 'parentBatchCode', 64)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrintingBatchCard(data, idParam) {
+      return data.keys().hasAll([
+          'id', 'batchId', 'cardId', 'cardCode', 'slug', 'cardName', 'cardType',
+          'sequenceNumber', 'permanentUrl', 'nfcUrl', 'qrFilename', 'printingStatus', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'batchId', 'cardId', 'cardCode', 'slug', 'cardName', 'cardType',
+          'sequenceNumber', 'permanentUrl', 'nfcUrl', 'qrFilename', 'printingStatus', 'createdAt'
+        ])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.batchId)
+        && isValidId(data.cardId)
+        && isValidCardCode(data.cardCode)
+        && isValidSlug(data.slug)
+        && data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 120
+        && data.cardType in ['standard_nfc', 'metal_nfc', 'qr_stand', 'sticker_tag']
+        && data.sequenceNumber is number && data.sequenceNumber >= 1 && data.sequenceNumber <= 100000
+        && isValidHttpUrl(data.permanentUrl)
+        && isValidHttpUrl(data.nfcUrl)
+        && data.qrFilename is string && data.qrFilename.size() >= 3 && data.qrFilename.size() <= 128
+        && data.printingStatus in ['unbatched', 'in_batch', 'print_files_generated', 'downloaded', 'sent_to_printer', 'printing', 'printed', 'qc_passed', 'ready']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrintingBatchHistory(data, idParam) {
+      return data.keys().hasAll(['id', 'batchId', 'eventType', 'stage', 'performedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'batchId', 'eventType', 'stage', 'note', 'performedByUid', 'createdAt'])
+        && data.id == idParam
+        && isValidId(data.id)
+        && isValidId(data.batchId)
+        && data.eventType in ['status_change', 'files_generated', 'files_downloaded', 'reprint_created', 'qc_completed']
+        && data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 64
+        && isOptionalStr(data, 'note', 500)
+        && isValidId(data.performedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================
+    // COLLECTION RULES
+    // =========================================================
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if isEmailVerified()
+        && isValidId(uid)
+        && isValidAdminMarker(incoming(), uid)
+        && incoming().createdAt == request.time
+        && (
+          isOwner()
+          || (
+            isBootstrappedOwnerEmail()
+            && request.auth.uid == uid
+            && !exists(/databases/$(database)/documents/bootstrapConfig/owner)
+            && existsAfter(/databases/$(database)/documents/bootstrapConfig/owner)
+          )
+        );
+      allow update: if false;
+      allow delete: if isOwner() && request.auth.uid != uid && isValidId(uid);
+    }
+
+    match /bootstrapConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'owner';
+      allow list: if false;
+      allow create: if isBootstrappedOwnerEmail()
+        && configId == 'owner'
+        && isValidBootstrapConfig(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().bootstrappedAt == request.time
+        && !exists(/databases/$(database)/documents/bootstrapConfig/owner)
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if isEmailVerified()
+        && isValidId(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            request.auth.uid == uid
+            && incoming().email == request.auth.token.email
+            && (
+              // Default public signup -> pending ONLY (zero self-elevation)
+              (incoming().role == 'pending' && !('retailerId' in incoming()) && !('inviteId' in incoming()))
+              ||
+              // Bootstrapped owner setup
+              (
+                incoming().role == 'owner'
+                && isBootstrappedOwnerEmail()
+                && !exists(/databases/$(database)/documents/bootstrapConfig/owner)
+                && existsAfter(/databases/$(database)/documents/admins/$(uid))
+              )
+              ||
+              // Invited Gmail retailer claiming a valid pending invitation
+              (
+                incoming().role == 'retailer'
+                && ('retailerId' in incoming())
+                && ('inviteId' in incoming())
+                && ('invitedByUid' in incoming())
+                && isValidPendingInviteClaim(incoming().inviteId, request.auth.token.email, incoming().retailerId, incoming().invitedByUid)
+              )
+            )
+          )
+        );
+      allow update: if isEmailVerified()
+        && isValidId(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            request.auth.uid == uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+          || (
+            request.auth.uid == uid
+            && existing().role == 'pending'
+            && incoming().role == 'retailer'
+            && ('retailerId' in incoming())
+            && ('inviteId' in incoming())
+            && ('invitedByUid' in incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'retailerId', 'inviteId', 'invitedByUid', 'updatedAt'])
+            && isValidPendingInviteClaim(incoming().inviteId, request.auth.token.email, incoming().retailerId, incoming().invitedByUid)
+          )
+        );
+      allow delete: if isOwner() && request.auth.uid != uid && isValidId(uid);
+    }
+
+    match /retailers/{retailerId} {
+      allow get: if isEmailVerified() && isValidId(retailerId) && (isOwner() || existing().uid == request.auth.uid || existing().email == request.auth.token.email);
+      allow list: if isEmailVerified() && (isOwner() || existing().uid == request.auth.uid);
+      allow create: if isOwner()
+        && isValidId(retailerId)
+        && isValidRetailer(incoming(), retailerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(retailerId)
+        && isValidRetailer(incoming(), retailerId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            existing().status == 'invited'
+            && existing().email == request.auth.token.email
+            && incoming().status == 'active'
+            && incoming().uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.retailerId == retailerId
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'retailer'
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /invitations/{inviteId} {
+      allow get: if isEmailVerified() && isValidId(inviteId) && (
+        isOwner()
+        || (existing().email == request.auth.token.email && existing().status == 'pending')
+      );
+      allow list: if isOwner();
+      allow create: if isOwner()
+        && isValidId(inviteId)
+        && isValidInvitation(incoming(), inviteId)
+        && incoming().status == 'pending'
+        && incoming().invitedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(inviteId)
+        && isValidInvitation(incoming(), inviteId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            existing().status == 'pending'
+            && existing().email == request.auth.token.email
+            && existing().expiresAt > request.time
+            && incoming().status == 'accepted'
+            && incoming().acceptedUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedUid', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /cards/{cardId} {
+      allow get: if isEmailVerified() && isValidId(cardId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().assignedRetailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().assignedRetailerUid == request.auth.uid
+      );
+      allow create: if isOwner()
+        && isValidId(cardId)
+        && isValidCard(incoming(), cardId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(cardId)
+        && isValidCard(incoming(), cardId)
+        && incoming().id == existing().id
+        && incoming().cardCode == existing().cardCode
+        && incoming().slug == existing().slug
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            // Action 1: Single-use atomic card activation by assigned active retailer
+            isActiveRetailer()
+            && existing().status == 'Assigned'
+            && existing().assignedRetailerUid == request.auth.uid
+            && incoming().status == 'Activated'
+            && incoming().activatedByUid == request.auth.uid
+            && incoming().activatedByRetailerId == existing().assignedRetailerId
+            && incoming().activatedAt == request.time
+            && incoming().destinationType in existing().allowedModes
+            && incoming().assignedRetailerId == existing().assignedRetailerId
+            && incoming().assignedRetailerUid == existing().assignedRetailerUid
+            && incoming().allowedModes == existing().allowedModes
+            && incoming().allowedProfileFields == existing().allowedProfileFields
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'customerId', 'customerName', 'destinationType',
+              'directUrl', 'profileData', 'activatedByUid',
+              'activatedByRetailerId', 'activatedAt', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/publicCards/$(existing().slug))
+            && getAfter(/databases/$(database)/documents/publicCards/$(existing().slug)).data.status == 'Activated'
+          )
+          || (
+            // Action 2: Mark Change Requested without touching active destination
+            isActiveRetailer()
+            && existing().status == 'Activated'
+            && existing().assignedRetailerUid == request.auth.uid
+            && incoming().status == 'Change Requested'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isOwner() && isValidId(cardId) && existing().status in ['Created', 'Available', 'Archived'];
+    }
+
+    match /publicCards/{slug} {
+      allow get: if isValidSlug(slug);
+      allow list: if false;
+      allow create, update: if isEmailVerified()
+        && isValidSlug(slug)
+        && isValidPublicCard(incoming(), slug)
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && exists(/databases/$(database)/documents/cardSlugIndex/$(slug))
+            && get(/databases/$(database)/documents/cardSlugIndex/$(slug)).data.assignedRetailerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cards/$(get(/databases/$(database)/documents/cardSlugIndex/$(slug)).data.cardId)).data.status == 'Activated'
+            && getAfter(/databases/$(database)/documents/cards/$(get(/databases/$(database)/documents/cardSlugIndex/$(slug)).data.cardId)).data.activatedByUid == request.auth.uid
+            && incoming().status == 'Activated'
+            && incoming().destinationType == getAfter(/databases/$(database)/documents/cards/$(get(/databases/$(database)/documents/cardSlugIndex/$(slug)).data.cardId)).data.destinationType
+          )
+        );
+      allow delete: if isOwner() && isValidSlug(slug);
+    }
+
+    match /cardSlugIndex/{slug} {
+      allow get: if isEmailVerified() && isValidSlug(slug) && (
+        isOwner()
+        || (isActiveRetailer() && existing().assignedRetailerUid == request.auth.uid)
+      );
+      allow list: if false;
+      allow create, update: if isOwner()
+        && isValidSlug(slug)
+        && isValidCardSlugIndex(incoming(), slug)
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner() && isValidSlug(slug);
+    }
+
+    match /customers/{customerId} {
+      allow get: if isEmailVerified() && isValidId(customerId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), customerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().retailerUid == request.auth.uid
+            && incoming().retailerId == currentRetailerId()
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status == 'Activated'
+          )
+        );
+      allow update: if isOwner()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), customerId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /cardAssignments/{assignmentId} {
+      allow get: if isEmailVerified() && isValidId(assignmentId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().toRetailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().toRetailerUid == request.auth.uid
+      );
+      allow create: if isOwner()
+        && isValidId(assignmentId)
+        && isValidCardAssignment(incoming(), assignmentId)
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /cardActivations/{activationId} {
+      allow get: if isEmailVerified() && isValidId(activationId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(activationId)
+        && isValidCardActivation(incoming(), activationId)
+        && incoming().activatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().retailerUid == request.auth.uid
+            && incoming().retailerId == currentRetailerId()
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status == 'Assigned'
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status == 'Activated'
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /linkChangeRequests/{requestId} {
+      allow get: if isEmailVerified() && isValidId(requestId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(requestId)
+        && isValidLinkChangeRequest(incoming(), requestId)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().retailerUid == request.auth.uid
+            && incoming().retailerId == currentRetailerId()
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status in ['Activated', 'Change Requested']
+          )
+        );
+      allow update: if isOwner()
+        && isValidId(requestId)
+        && isValidLinkChangeRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().cardId == existing().cardId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /cardTransferRequests/{requestId} {
+      allow get: if isEmailVerified() && isValidId(requestId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().fromRetailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().fromRetailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(requestId)
+        && isValidCardTransferRequest(incoming(), requestId)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().fromRetailerUid == request.auth.uid
+            && incoming().fromRetailerId == currentRetailerId()
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+          )
+        );
+      allow update: if isOwner()
+        && isValidId(requestId)
+        && isValidCardTransferRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /commissionRules/{ruleId} {
+      allow get, list: if isEmailVerified() && (isOwner() || isActiveRetailer());
+      allow create: if isOwner()
+        && isValidId(ruleId)
+        && isValidCommissionRule(incoming(), ruleId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner()
+        && isValidId(ruleId)
+        && isValidCommissionRule(incoming(), ruleId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner() && isValidId(ruleId);
+    }
+
+    match /sales/{saleId} {
+      allow get: if isEmailVerified() && isValidId(saleId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(saleId)
+        && isValidSale(incoming(), saleId)
+        && incoming().createdAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().retailerUid == request.auth.uid
+            && incoming().retailerId == currentRetailerId()
+            && incoming().recordedByUid == request.auth.uid
+            && incoming().paymentStatus == 'recorded'
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status == 'Activated'
+            && (
+              (!('commissionRuleId' in incoming()) && incoming().sellingPrice == 0 && incoming().commissionAmount == 0)
+              || (
+                ('commissionRuleId' in incoming())
+                && isValidId(incoming().commissionRuleId)
+                && exists(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId))
+                && get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.isActive == true
+                && incoming().sellingPrice == get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.sellingPrice
+                && (
+                  (
+                    get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.commissionType == 'flat'
+                    && incoming().commissionAmount == get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.commissionValue
+                  )
+                  || (
+                    get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.commissionType == 'percentage'
+                    && math.abs(incoming().commissionAmount - (get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.sellingPrice * get(/databases/$(database)/documents/commissionRules/$(incoming().commissionRuleId)).data.commissionValue / 100.0)) <= 0.02
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow update: if isOwner()
+        && isValidId(saleId)
+        && isValidSale(incoming(), saleId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /commissionRecords/{recordId} {
+      allow get: if isEmailVerified() && isValidId(recordId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(recordId)
+        && isValidCommissionRecord(incoming(), recordId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && incoming().retailerUid == request.auth.uid
+            && incoming().retailerId == currentRetailerId()
+            && incoming().status == 'unpaid'
+            && !('paidAt' in incoming())
+            && !('paidByUid' in incoming())
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cards/$(incoming().cardId)).data.status == 'Activated'
+            && existsAfter(/databases/$(database)/documents/sales/$(incoming().saleId))
+            && incoming().amount == getAfter(/databases/$(database)/documents/sales/$(incoming().saleId)).data.commissionAmount
+          )
+        );
+      allow update: if isOwner()
+        && isValidId(recordId)
+        && isValidCommissionRecord(incoming(), recordId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /scanEvents/{eventId} {
+      allow get, list: if isOwner();
+      allow create: if isValidId(eventId)
+        && isValidScanEvent(incoming(), eventId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/publicCards/$(incoming().slug));
+      allow update, delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isEmailVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time
+        && (
+          (isOwner() && incoming().actorRole == 'owner' && incoming().actorUid == request.auth.uid)
+          || (
+            isActiveRetailer()
+            && incoming().actorRole == 'retailer'
+            && incoming().actorUid == request.auth.uid
+            && incoming().actionType in ['card_activated', 'link_change_requested', 'transfer_requested', 'ai_review_config_updated', 'common_qr_card_configured']
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /platformSettings/{settingId} {
+      allow get: if settingId == 'global' && (isOwner() || isActiveRetailer());
+      allow list: if false;
+      allow create, update: if isOwner()
+        && settingId == 'global'
+        && isValidPlatformSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /aiReviewConfigs/{configId} {
+      allow get: if isEmailVerified() && isValidId(configId) && (
+        isOwner()
+        || (isActiveRetailer() && (existing().scopeId == 'global' || existing().retailerUid == request.auth.uid))
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isEmailVerified()
+        && isValidId(configId)
+        && isValidAiReviewConfig(incoming(), configId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isRetailerAllowedAiConfig()
+            && incoming().scopeType == 'card'
+            && incoming().retailerUid == request.auth.uid
+            && ('cardId' in incoming())
+            && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+            && get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.assignedRetailerUid == request.auth.uid
+            && 'ai_review' in get(/databases/$(database)/documents/cards/$(incoming().cardId)).data.allowedModes
+          )
+        );
+      allow update: if isEmailVerified()
+        && isValidId(configId)
+        && isValidAiReviewConfig(incoming(), configId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isRetailerAllowedAiConfig()
+            && existing().scopeType == 'card'
+            && incoming().scopeType == 'card'
+            && existing().retailerUid == request.auth.uid
+            && incoming().retailerUid == request.auth.uid
+            && incoming().dailyCardLimit == existing().dailyCardLimit
+            && incoming().dailyGlobalLimit == existing().dailyGlobalLimit
+            && incoming().allowInternalReviews == existing().allowInternalReviews
+          )
+        );
+      allow delete: if isOwner() && isValidId(configId);
+    }
+
+    match /publicAiReviewConfigs/{slug} {
+      allow get: if isValidSlug(slug);
+      allow list: if false;
+      allow create, update: if isEmailVerified()
+        && isValidSlug(slug)
+        && isValidPublicAiReviewConfig(incoming(), slug)
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isRetailerAllowedAiConfig()
+            && exists(/databases/$(database)/documents/cardSlugIndex/$(slug))
+            && get(/databases/$(database)/documents/cardSlugIndex/$(slug)).data.assignedRetailerUid == request.auth.uid
+          )
+        );
+      allow delete: if isOwner() && isValidSlug(slug);
+    }
+
+    match /aiReviewDrafts/{draftId} {
+      allow get: if isEmailVerified() && isValidId(draftId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isValidId(draftId)
+        && isValidAiReviewDraft(incoming(), draftId)
+        && incoming().status == 'draft'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/publicCards/$(incoming().slug))
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.destinationType == 'ai_review'
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.status in ['Activated', 'Change Requested'];
+      allow update, delete: if isOwner();
+    }
+
+    match /internalReviews/{reviewId} {
+      allow get: if isEmailVerified() && isValidId(reviewId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isValidId(reviewId)
+        && isValidInternalReview(incoming(), reviewId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/publicCards/$(incoming().slug))
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.destinationType == 'ai_review'
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.status in ['Activated', 'Change Requested'];
+      allow update, delete: if isOwner();
+    }
+
+    match /reviewEvents/{eventId} {
+      allow get: if isEmailVerified() && isValidId(eventId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow list: if isEmailVerified() && (
+        isOwner()
+        || existing().retailerUid == request.auth.uid
+      );
+      allow create: if isValidId(eventId)
+        && isValidReviewEvent(incoming(), eventId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/publicCards/$(incoming().slug))
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.destinationType == 'ai_review'
+        && get(/databases/$(database)/documents/publicCards/$(incoming().slug)).data.status in ['Activated', 'Change Requested'];
+      allow update, delete: if isOwner();
+    }
+
+    match /commonQrBatches/{batchId} {
+      allow get, list: if isEmailVerified() && isValidId(batchId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow create: if isOwner()
+        && isValidId(batchId)
+        && isValidCommonQrBatch(incoming(), batchId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().retailerUid == get(/databases/$(database)/documents/retailers/$(incoming().retailerId)).data.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastActivityAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(batchId)
+        && isValidCommonQrBatch(incoming(), batchId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && existing().retailerUid == request.auth.uid
+            && incoming().retailerUid == existing().retailerUid
+            && incoming().commonQrTokenHash == existing().commonQrTokenHash
+            && incoming().createdByUid == existing().createdByUid
+            && existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'configuredCount', 'pendingCount', 'failedCount',
+              'lastActivityAt', 'updatedAt'
+            ])
+            && incoming().lastActivityAt == request.time
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /batchCardSetups/{setupId} {
+      allow get, list: if isEmailVerified() && isValidId(setupId) && (
+        isOwner()
+        || (isActiveRetailer() && existing().retailerUid == request.auth.uid)
+      );
+      allow create: if isOwner()
+        && isValidId(setupId)
+        && isValidBatchCardSetup(incoming(), setupId)
+        && exists(/databases/$(database)/documents/commonQrBatches/$(incoming().batchId))
+        && get(/databases/$(database)/documents/commonQrBatches/$(incoming().batchId)).data.retailerUid == incoming().retailerUid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(setupId)
+        && isValidBatchCardSetup(incoming(), setupId)
+        && incoming().id == existing().id
+        && incoming().batchId == existing().batchId
+        && incoming().retailerUid == existing().retailerUid
+        && incoming().cardId == existing().cardId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            isActiveRetailer()
+            && existing().retailerUid == request.auth.uid
+            && get(/databases/$(database)/documents/commonQrBatches/$(existing().batchId)).data.status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'setupStatus', 'reservedByUid', 'reservedAt', 'reservationId',
+              'reservationExpiresAt', 'configuredAt', 'configuredByUid',
+              'failureReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isOwner();
+    }
+
+    match /printingBatches/{batchId} {
+      allow get, list: if isOwner();
+      allow create: if isOwner()
+        && isValidId(batchId)
+        && isValidPrintingBatch(incoming(), batchId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner()
+        && isValidId(batchId)
+        && isValidPrintingBatch(incoming(), batchId)
+        && incoming().id == existing().id
+        && incoming().batchCode == existing().batchCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner() && isValidId(batchId);
+    }
+
+    match /printingBatchCards/{itemId} {
+      allow get, list: if isOwner();
+      allow create: if isOwner()
+        && isValidId(itemId)
+        && isValidPrintingBatchCard(incoming(), itemId)
+        && incoming().createdAt == request.time;
+      allow update: if isOwner()
+        && isValidId(itemId)
+        && isValidPrintingBatchCard(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner() && isValidId(itemId);
+    }
+
+    match /printingBatchHistory/{entryId} {
+      allow get, list: if isOwner();
+      allow create: if isOwner()
+        && isValidId(entryId)
+        && isValidPrintingBatchHistory(incoming(), entryId)
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

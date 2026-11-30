@@ -1,0 +1,6 @@
+{
+  "name": "QRLater",
+  "description": "Create and print permanent dynamic QR codes today, and attach or update destination URLs anytime without reprinting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

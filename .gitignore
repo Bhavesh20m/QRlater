@@ -1,0 +1,30 @@
+# Dependencies and build output
+node_modules/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets — never commit environment files or keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets.json
+service-account*.json
+
+# Local tooling and agent artifacts
+.aistudio/
+.freebuff/
+.DS_Store
+.localized
+*.log
+
+# Databases and exports that may contain customer data
+*.sqlite
+*.sqlite3
+*.db
+*dump*.sql
+customer-export*.csv
