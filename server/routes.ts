@@ -126,19 +126,44 @@ function isValidRetailerPortalToken(providedToken: string): boolean {
   return candidateKeys.some((key) => timingSafeMatch(trimmed, derivePortalToken(key)));
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]' || h.endsWith('.localhost');
+}
+
 export function getCanonicalBaseUrl(req: Request): string {
-  const envPublic = process.env.PUBLIC_APP_URL?.trim();
-  if (envPublic && /^https?:\/\//i.test(envPublic)) {
-    return envPublic.replace(/\/+$/, '');
-  }
-  const envApp = process.env.APP_URL?.trim();
-  if (envApp && /^https?:\/\//i.test(envApp)) {
-    return envApp.replace(/\/+$/, '');
-  }
   const protoHeader = req.headers['x-forwarded-proto'];
   const proto = typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol;
-  const host = req.get('host') || 'localhost:3000';
-  return `${proto}://${host}`.replace(/\/+$/, '');
+  const host =
+    (typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim()
+      : '') ||
+    req.get('host') ||
+    'localhost:3000';
+  const requestBase = `${proto}://${host}`.replace(/\/+$/, '');
+
+  const configured = [process.env.PUBLIC_APP_URL, process.env.APP_URL]
+    .map((value) => (value || '').trim())
+    .find((value) => value && /^https?:\/\//i.test(value));
+
+  if (!configured) return requestBase;
+
+  try {
+    const configuredUrl = new URL(configured);
+    const requestHostname = new URL(requestBase).hostname;
+    // Local development: the port actually serving this request is authoritative.
+    // A stale loopback APP_URL (e.g. localhost:3000 while running on another port)
+    // otherwise mints shared Retailer Portal links that cannot be reached.
+    // A loopback APP_URL is unreachable from a public host, so the live request
+    // origin must win there as well as during local development.
+    if (isLoopbackHostname(configuredUrl.hostname) || isLoopbackHostname(requestHostname)) {
+      return requestBase;
+    }
+  } catch {
+    return requestBase;
+  }
+
+  return configured.replace(/\/+$/, '');
 }
 
 function detectSource(req: Request): 'qr' | 'nfc' | 'direct_web' | 'unknown' {

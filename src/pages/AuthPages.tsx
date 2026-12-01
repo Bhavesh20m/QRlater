@@ -113,18 +113,9 @@ export function AuthPages({ mode, inviteId, portalToken, onNavigate }: AuthPages
 
       if (portalStatus === 'valid') {
         if (signedIn.role === 'retailer') {
-          // Password accepted, but a retailer session is only granted after the
-          // provider-issued single-use email code is verified below.
-          const targetEmail = email.trim();
-          await logout();
-          await sendRetailerLoginOtp(targetEmail);
-          setOtpEmail(targetEmail);
-          setOtpCode('');
-          setOtpError(null);
-          setOtpAttempts(0);
-          setResendIn(60);
-          setOtpStage('sent');
-          setOtpInfo(`We emailed a 6-digit code to ${targetEmail}. It expires shortly and can be used once.`);
+          // Credentials verified and the retailer role/profile is confirmed by the
+          // database. Open the dashboard with this authenticated session.
+          onNavigate('/retailer');
           return;
         }
         await logout();

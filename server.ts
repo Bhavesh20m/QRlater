@@ -132,7 +132,14 @@ async function startServer(): Promise<void> {
   }
 
   const port = Number(process.env.PORT || 3000);
-  const host = process.env.HOST || '0.0.0.0';
+  // In a container/CI deployment a loopback bind is unreachable from the platform
+  // proxy, so production always binds all interfaces. Local dev keeps the HOST hint.
+  const configuredHost = process.env.HOST?.trim();
+  const host = isProd
+    ? '0.0.0.0'
+    : configuredHost && configuredHost !== '0.0.0.0'
+      ? configuredHost
+      : '0.0.0.0';
   httpServer.listen(port, host, () => {
     console.log(`QRLater Enterprise NFC & QR server listening on http://${host}:${port}`);
   });

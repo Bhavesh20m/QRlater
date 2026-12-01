@@ -256,6 +256,8 @@ function RetailerWorkspace({ initialSection = 'overview' }: { initialSection?: R
     try {
       const data = await fetchRetailerSnapshot(account.uid, account.retailerId);
       setSnapshot(data);
+    } catch (err) {
+      console.error('Retailer workspace data could not be loaded:', err);
     } finally {
       setLoading(false);
     }
