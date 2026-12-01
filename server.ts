@@ -61,7 +61,18 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const requestHost = (req.get('host') || '').toLowerCase();
+    // Platform proxies (Cloudflare/Antideploy) may set x-forwarded-host to the
+    // public host while the raw Host header reflects an internal container name.
+    // Prefer x-forwarded-host, matching the host resolution used elsewhere.
+    let requestHost = (req.get('host') || '').toLowerCase();
+    const forwardedHost = req.headers['x-forwarded-host'];
+    if (typeof forwardedHost === 'string' && forwardedHost.trim()) {
+      try {
+        requestHost = new URL(`http://${forwardedHost.split(',')[0].trim()}`).host.toLowerCase();
+      } catch {
+        // Fall back to the raw Host header if parsing fails.
+      }
+    }
     const allowed = originHost === requestHost || configuredOrigins.has(originHost);
     if (!allowed) {
       res.status(403).json({ error: 'Request origin is not allowed.' });

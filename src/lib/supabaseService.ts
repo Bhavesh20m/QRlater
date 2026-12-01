@@ -781,24 +781,53 @@ export async function sbApprovePendingUserAsRetailer(input: {
   companyName?: string;
 }): Promise<string> {
   const client = requireClient();
-  const retailerId = input.user.retailerId || generateSecureId('ret', 12);
+  const nowIso = new Date().toISOString();
+  const name = input.user.displayName.slice(0, 120);
+  const companyName = input.companyName?.trim().slice(0, 120) || null;
 
-  const { error: rErr } = await client.from('retailers').upsert({
+  // Reuse any retailer row already linked to this auth user (or email) so an
+  // approval never fails on the unique uid/email constraints and never leaves
+  // the account stuck in the pending state.
+  let existingRetailerId = input.user.retailerId || null;
+  if (!existingRetailerId && input.user.uid) {
+    const { data: byUid } = await client
+      .from('retailers')
+      .select('id')
+      .eq('uid', input.user.uid)
+      .maybeSingle();
+    existingRetailerId = (byUid?.id as string | undefined) || null;
+  }
+  if (!existingRetailerId && input.user.email) {
+    const { data: byEmail } = await client
+      .from('retailers')
+      .select('id')
+      .ilike('email', input.user.email)
+      .maybeSingle();
+    existingRetailerId = (byEmail?.id as string | undefined) || null;
+  }
+
+  const retailerId = existingRetailerId || generateSecureId('ret', 12);
+
+  const payload = {
     id: retailerId,
     uid: input.user.uid,
-    name: input.user.displayName.slice(0, 120),
+    name,
     email: input.user.email,
-    company_name: input.companyName?.trim().slice(0, 120) || null,
-    status: 'active',
+    company_name: companyName,
+    status: 'active' as const,
     created_by_uid: input.ownerUid,
     approved_by_uid: input.ownerUid,
-    updated_at: new Date().toISOString(),
-  });
+    updated_at: nowIso,
+  };
+
+  const { error: rErr } = existingRetailerId
+    ? await client.from('retailers').update(payload).eq('id', retailerId)
+    : await client.from('retailers').insert(payload);
   if (rErr) throw new Error(rErr.message);
 
   const { error: uErr } = await client
     .from('users')
-    .update({ role: 'retailer', retailer_id: retailerId, updated_at: new Date().toISOString() })
+    .update({ role: 'retailer', retailer_id: retailerId, updated_at: nowIso })
     .eq('uid', input.user.uid);
   if (uErr) throw new Error(uErr.message);
 

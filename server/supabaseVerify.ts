@@ -134,6 +134,15 @@ export async function verifySupabaseBearerToken(req: Request): Promise<User | nu
   const token = authHeader.slice(7).trim();
   if (!token) return null;
 
+  // Try service role client first (more reliably configured on live hosts),
+  // fall back to anon client if service role is unavailable.
+  const serviceClient = getServerServiceClient();
+  if (serviceClient) {
+    const { data, error } = await serviceClient.auth.getUser(token);
+    if (error || !data.user) return null;
+    return data.user;
+  }
+
   const client = getServerAnonClient();
   if (!client) return null;
 

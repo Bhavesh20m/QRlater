@@ -535,7 +535,7 @@ export function registerRoutes(app: Express): void {
 
     if (useSupabase) {
       const sbUser = await verifySupabaseBearerToken(req);
-      if (!sbUser || !sbUser.email_confirmed_at) {
+      if (!sbUser || !sbUser.id) {
         res.status(401).json({ error: 'Valid Owner authentication session is required.' });
         return;
       }

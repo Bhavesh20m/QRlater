@@ -121,6 +121,8 @@ export function AuthPages({ mode, inviteId, portalToken, onNavigate }: AuthPages
         await logout();
         if (signedIn.role === 'suspended') {
           setError('Your retailer access has been suspended by the Platform Owner.');
+        } else if (signedIn.role === null) {
+          setError('Your account is not yet an active Retailer. Ask your Platform Owner to approve it before signing in.');
         } else {
           setError('This private link is exclusively for authorized Retailer accounts.');
         }

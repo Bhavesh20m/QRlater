@@ -409,9 +409,13 @@ export function OwnerRetailersPage({
                     onClick={() =>
                       void (async () => {
                         setBusy(true);
+                        setError(null);
                         try {
                           await approvePendingUserAsRetailer({ ownerUid, user: pu });
                           await onRefresh();
+                          setSuccessMsg(`Approved ${pu.displayName} (${pu.email}) as Retailer.`);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to approve pending user as retailer.');
                         } finally {
                           setBusy(false);
                         }
@@ -428,9 +432,12 @@ export function OwnerRetailersPage({
                     onClick={() =>
                       void (async () => {
                         setBusy(true);
+                        setError(null);
                         try {
                           await rejectPendingSignup({ ownerUid, user: pu });
                           await onRefresh();
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to reject pending signup.');
                         } finally {
                           setBusy(false);
                         }
@@ -546,9 +553,13 @@ export function OwnerRetailersPage({
                               onClick={() =>
                                 void (async () => {
                                   setBusy(true);
+                                  setError(null);
                                   try {
                                     await updateRetailerAccessStatus({ ownerUid, retailer: r, newStatus: 'suspended' });
                                     await onRefresh();
+                                    setSuccessMsg(`Suspended ${r.name} (${r.email}).`);
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Unable to suspend retailer.');
                                   } finally {
                                     setBusy(false);
                                   }
@@ -565,9 +576,13 @@ export function OwnerRetailersPage({
                               onClick={() =>
                                 void (async () => {
                                   setBusy(true);
+                                  setError(null);
                                   try {
                                     await updateRetailerAccessStatus({ ownerUid, retailer: r, newStatus: 'active' });
                                     await onRefresh();
+                                    setSuccessMsg(`Activated ${r.name} (${r.email}).`);
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Unable to activate retailer.');
                                   } finally {
                                     setBusy(false);
                                   }
