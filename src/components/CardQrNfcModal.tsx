@@ -33,6 +33,7 @@ export function CardQrNfcModal({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [busyExport, setBusyExport] = useState(false);
   const [presetId, setPresetId] = useState<string>(() => readStoredQrDesignPresetId());
+  const [transparentBg, setTransparentBg] = useState(false);
 
   const permanentUrl = useMemo(() => {
     if (!card) return '';
@@ -40,6 +41,14 @@ export function CardQrNfcModal({
   }, [baseUrl, card]);
 
   const design = useMemo(() => findQrDesignPreset(presetId).design, [presetId]);
+
+  // Export-only: keeps the on-screen design while dropping the background from
+  // the PNG/SVG files. The print PDF always lays down white card stock.
+  const exportDesign = useMemo(
+    () => (transparentBg ? { ...design, transparentBg: true } : design),
+    [design, transparentBg]
+  );
+  const exportName = transparentBg ? `${card?.cardCode}-transparent` : card?.cardCode || '';
 
   const svgMarkup = useMemo(() => {
     if (!permanentUrl) return '';
@@ -70,14 +79,14 @@ export function CardQrNfcModal({
   const handlePng = async () => {
     setBusyExport(true);
     try {
-      await downloadQrPng(permanentUrl, design, card.cardCode, 1024);
+      await downloadQrPng(permanentUrl, exportDesign, exportName, 1024);
     } finally {
       setBusyExport(false);
     }
   };
 
   const handleSvg = () => {
-    downloadQrSvg(permanentUrl, design, card.cardCode);
+    downloadQrSvg(permanentUrl, exportDesign, exportName);
   };
 
   const handlePdf = async () => {
@@ -198,6 +207,21 @@ export function CardQrNfcModal({
                 Test /c/{card.slug.slice(0, 8)}…
               </a>
             </div>
+
+            <label className="flex items-start gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={transparentBg}
+                onChange={(e) => setTransparentBg(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>
+                Transparent background
+                <span className="block text-[11px] text-slate-500">
+                  PNG and SVG download with no background. Print PDF always prints on white.
+                </span>
+              </span>
+            </label>
 
             <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-900">
