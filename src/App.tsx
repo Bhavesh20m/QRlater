@@ -11,6 +11,7 @@ import {
   fetchOwnerSnapshot,
   fetchRetailerSnapshot,
 } from './lib/platformService.ts';
+import { resolveAuthStorageKey } from './lib/supabase.ts';
 
 // Console pages are split out of the public bundle: a customer scanning a card
 // must never download the owner/retailer workspace code.
@@ -388,6 +389,16 @@ function AppRouter() {
 
   const navigate = useCallback((nextPath: string) => {
     const parsed = new URL(nextPath, window.location.origin);
+    // The auth client is bound to the portal of the URL that opened this document
+    // (see src/lib/supabase.ts), so moving between portals needs a fresh load to
+    // pick up that portal's own session.
+    if (
+      resolveAuthStorageKey(parsed.pathname, parsed.search) !==
+      resolveAuthStorageKey(window.location.pathname, window.location.search)
+    ) {
+      window.location.assign(`${parsed.pathname}${parsed.search}`);
+      return;
+    }
     if (window.location.pathname !== parsed.pathname || window.location.search !== parsed.search) {
       window.history.pushState({}, '', `${parsed.pathname}${parsed.search}`);
       setLocationState({ pathname: parsed.pathname, search: parsed.search });
