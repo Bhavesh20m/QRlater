@@ -18,6 +18,8 @@ interface CardQrNfcModalProps {
   nfcInstructions?: string;
   open: boolean;
   onClose: () => void;
+  /** Owner-only: show the QR design picker. Retailers always use the default design. */
+  showDesignOptions?: boolean;
 }
 
 export function CardQrNfcModal({
@@ -26,6 +28,7 @@ export function CardQrNfcModal({
   nfcInstructions,
   open,
   onClose,
+  showDesignOptions = true,
 }: CardQrNfcModalProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [busyExport, setBusyExport] = useState(false);
@@ -129,6 +132,7 @@ export function CardQrNfcModal({
               </p>
             </div>
 
+            {showDesignOptions && (
             <div>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">QR Design</p>
@@ -169,6 +173,7 @@ export function CardQrNfcModal({
                 Applies to the preview and every download — PNG, SVG and the print PDF.
               </p>
             </div>
+            )}
 
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" disabled={busyExport} onClick={() => void handlePng()}>

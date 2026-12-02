@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   CreditCard,
+  Nfc,
   QrCode,
+  ScanLine,
   UserCheck,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button.tsx';
@@ -156,6 +158,31 @@ export function RetailerDashboardPage({
         </div>
       </div>
 
+      {/* Dedicated Configure Card Area */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <Nfc className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display font-semibold text-slate-900">Configure a Card</h2>
+              <p className="mt-0.5 text-sm text-slate-600">
+                Scan one of your assigned cards to activate it and set the customer destination.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            className="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white"
+            onClick={() => onNavigateSection('scan')}
+          >
+            <ScanLine className="h-4 w-4 mr-1.5" />
+            Configure Cards
+          </Button>
+        </div>
+      </div>
+
       {/* Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -171,7 +198,7 @@ export function RetailerDashboardPage({
           </div>
           {activations.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
-              No card activations yet. <Button type="button" className="bg-indigo-600 hover:bg-indigo-700 text-white" onClick={() => onNavigateSection('scan')}>Configure Cards</Button> to configure your first card.
+              No card activations yet. Configure a card to see activity here.
             </p>
           ) : (
             <div className="divide-y divide-slate-100">

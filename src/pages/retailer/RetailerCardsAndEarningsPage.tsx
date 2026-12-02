@@ -369,6 +369,7 @@ export function RetailerCardsAndEarningsPage({
         nfcInstructions={nfcInstructions}
         open={Boolean(qrModalCard)}
         onClose={() => setQrModalCard(null)}
+        showDesignOptions={false}
       />
 
       {/* Link Change Request Dialog */}
