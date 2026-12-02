@@ -129,29 +129,6 @@ export function RetailerDashboardPage({
 
   return (
     <div className="space-y-6">
-      {/* Prominent Common QR scan Hero Banner */}
-      <div className="rounded-2xl bg-indigo-700 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-sm">
-        <div className="space-y-2 max-w-xl">
-          <div className="text-xs font-semibold uppercase tracking-widest text-indigo-200">
-            Authorized Retailer Workflow
-          </div>
-          <h1 className="font-display text-[26px] sm:text-[30px] font-[650] tracking-[-0.03em]">
-            Ready to configure a customer&apos;s NFC card?
-          </h1>
-          <p className="text-sm text-indigo-100">
-            Open the Owner-issued setup QR to pull the next card in your batch, enter the customer&apos;s destination details, and save it to issue the next card.
-          </p>
-        </div>
-        <Button
-          size="lg"
-          className="bg-white text-indigo-700 hover:bg-indigo-50 font-semibold px-6 py-6 text-base shrink-0 shadow-sm"
-          onClick={() => onNavigateSection('commonqr')}
-        >
-          <QrCode className="h-5 w-5 mr-2" />
-          Configure Cards
-        </Button>
-      </div>
-
       {/* Retailer Metrics (no sales/commission metrics) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -194,7 +171,7 @@ export function RetailerDashboardPage({
           </div>
           {activations.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
-              No card activations yet. Click &ldquo;Configure Cards&rdquo; to configure your first card.
+              No card activations yet. <Button type="button" className="bg-indigo-600 hover:bg-indigo-700 text-white" onClick={() => onNavigateSection('scan')}>Configure Cards</Button> to configure your first card.
             </p>
           ) : (
             <div className="divide-y divide-slate-100">

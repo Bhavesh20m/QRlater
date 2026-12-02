@@ -25,7 +25,6 @@ import {
 import {
   archiveCardsByOwner,
   assignOrTransferCards,
-  createCommonQrBatchForAssignment,
   bulkUpdateCardsDestination,
   createSingleOrBulkCards,
   deleteCardsByOwner,
@@ -128,14 +127,6 @@ export function OwnerInventoryPage({
   const [showBulkDestModal, setShowBulkDestModal] = useState(false);
   const [detailCard, setDetailCard] = useState<CardRecord | null>(null);
   const [qrCard, setQrCard] = useState<CardRecord | null>(null);
-  const [commonQrBatch, setCommonQrBatch] = useState<{
-    batchCode: string;
-    retailerName: string;
-    totalCards: number;
-    token: string;
-    url: string;
-  } | null>(null);
-  const [commonQrDataUrl, setCommonQrDataUrl] = useState<string | null>(null);
   const [deleteTargetCards, setDeleteTargetCards] = useState<CardRecord[] | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -492,35 +483,7 @@ export function OwnerInventoryPage({
       setShowAssignModal(false);
       setSelectedIds([]);
       if (target) {
-        try {
-          const activeRetailer = activeRetailers.find((r) => r.id === target.id) || target;
-          const { batch, commonQrToken, commonQrUrl } = await createCommonQrBatchForAssignment({
-            ownerUid,
-            retailer: activeRetailer,
-            cards: selectedCards,
-            baseUrl,
-          });
-          setCommonQrBatch({
-            batchCode: batch.batchCode,
-            retailerName: target.name,
-            totalCards: selectedCards.length,
-            token: commonQrToken,
-            url: commonQrUrl,
-          });
-          // generate QR data url
-          const QRCode = (await import('qrcode')).default;
-          const dataUrl = await QRCode.toDataURL(commonQrToken, { width: 320, margin: 2 });
-          setCommonQrDataUrl(dataUrl);
-          setSuccessMsg(
-            `Assigned ${selectedCards.length} card(s) to ${target.name}. Common QR batch ${batch.batchCode} created.`
-          );
-        } catch (err) {
-          setSuccessMsg(
-            `Assigned ${selectedCards.length} card(s) to ${target.name}. (Common QR generation failed: ${
-              err instanceof Error ? err.message : 'unknown'
-            })`
-          );
-        }
+        setSuccessMsg(`Assigned ${selectedCards.length} card(s) to ${target.name}.`);
       } else {
         setSuccessMsg(`Revoked assignment for ${selectedCards.length} card(s).`);
       }
@@ -1547,67 +1510,6 @@ export function OwnerInventoryPage({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Common QR Batch Created Modal */}
-      <Dialog open={Boolean(commonQrBatch)} onOpenChange={(v) => !v && setCommonQrBatch(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Common Retailer QR Created</DialogTitle>
-          </DialogHeader>
-          {commonQrBatch && (
-            <div className="space-y-4 mt-2 text-sm">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
-                <div className="flex justify-between"><span className="text-slate-500">Batch ID:</span><span className="font-mono font-semibold">{commonQrBatch.batchCode}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Retailer:</span><span className="font-semibold">{commonQrBatch.retailerName}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Assigned Cards:</span><span className="font-semibold">{commonQrBatch.totalCards}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Configured:</span><span>0</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Pending:</span><span>{commonQrBatch.totalCards}</span></div>
-              </div>
-              {commonQrDataUrl && (
-                <div className="flex flex-col items-center gap-3">
-                  <img src={commonQrDataUrl} alt="Common QR" className="w-48 h-48 border border-slate-200 rounded-lg" />
-                  <p className="text-xs text-slate-500 text-center">Scan this Common QR in the Retailer portal to configure cards sequentially.</p>
-                </div>
-              )}
-              <div className="flex justify-end gap-2">
-                {commonQrDataUrl && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      const a = document.createElement('a');
-                      a.href = commonQrDataUrl;
-                      a.download = `common-qr-${commonQrBatch.batchCode}.png`;
-                      a.click();
-                    }}
-                  >
-                    Download QR
-                  </Button>
-                )}
-                {commonQrDataUrl && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      const win = window.open('', '_blank');
-                      if (!win || !commonQrBatch) return;
-                      win.document.write(
-                        `<html><head><title>Common QR ${commonQrBatch.batchCode}</title></head><body style="font-family:sans-serif;text-align:center;padding:40px"><h2>${commonQrBatch.retailerName}</h2><p>Batch ${commonQrBatch.batchCode} — ${commonQrBatch.totalCards} assigned cards</p><img src="${commonQrDataUrl}" style="width:320px;height:320px" /><p>Scan in the Retailer portal to configure cards one by one.</p></body></html>`
-                      );
-                      win.document.close();
-                      win.focus();
-                      win.print();
-                    }}
-                  >
-                    Print QR
-                  </Button>
-                )}
-                <Button type="button" onClick={() => setCommonQrBatch(null)}>Close</Button>
-              </div>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
 

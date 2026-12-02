@@ -23,9 +23,6 @@ const OwnerRetailersPage = lazy(() =>
 const OwnerInventoryPage = lazy(() =>
   import('./pages/owner/OwnerInventoryPage.tsx').then((m) => ({ default: m.OwnerInventoryPage }))
 );
-const OwnerCommonQrBatchesPage = lazy(() =>
-  import('./pages/owner/OwnerCommonQrBatchesPage.tsx').then((m) => ({ default: m.OwnerCommonQrBatchesPage }))
-);
 const OwnerApprovalsPage = lazy(() =>
   import('./pages/owner/OwnerApprovalsPage.tsx').then((m) => ({ default: m.OwnerApprovalsPage }))
 );
@@ -40,9 +37,6 @@ const RetailerDashboardPage = lazy(() =>
 );
 const RetailerScanPage = lazy(() =>
   import('./pages/retailer/RetailerScanPage.tsx').then((m) => ({ default: m.RetailerScanPage }))
-);
-const RetailerCommonQrPage = lazy(() =>
-  import('./pages/retailer/RetailerCommonQrPage.tsx').then((m) => ({ default: m.RetailerCommonQrPage }))
 );
 const RetailerCardsAndEarningsPage = lazy(() =>
   import('./pages/retailer/RetailerCardsAndEarningsPage.tsx').then((m) => ({
@@ -157,17 +151,6 @@ function OwnerWorkspace({ onNavigate }: { onNavigate: (path: string) => void }) 
                 cards={snapshot.cards}
                 retailers={snapshot.retailers}
                 assignments={snapshot.assignments}
-                activations={snapshot.activations}
-                onRefresh={loadData}
-              />
-            </div>
-          )}
-          {visitedSections.has('common_qr_batches') && (
-            <div className={section === 'common_qr_batches' ? '' : 'hidden'}>
-              <OwnerCommonQrBatchesPage
-                ownerUid={account.uid}
-                batches={snapshot.commonQrBatches}
-                auditLogs={snapshot.auditLogs}
                 activations={snapshot.activations}
                 onRefresh={loadData}
               />
@@ -319,18 +302,6 @@ function RetailerWorkspace({ initialSection = 'overview' }: { initialSection?: R
               />
             </div>
           )}
-          {visitedSections.has('commonqr') && (
-            <div className={section === 'commonqr' ? '' : 'hidden'}>
-              <RetailerCommonQrPage
-                retailer={snapshot.retailer || retailer}
-                retailerUid={account.uid}
-                baseUrl={baseUrl}
-                requireCustomerEmail={settings.requireCustomerEmail}
-                onActivationComplete={loadData}
-                onNavigateSection={(sec) => selectSection(sec as RetailerSection)}
-              />
-            </div>
-          )}
           {visitedSections.has('assigned') && (
             <div className={section === 'assigned' ? '' : 'hidden'}>
               <RetailerCardsAndEarningsPage
@@ -458,6 +429,15 @@ function AppRouter() {
 
   // Keep /login exact; Retailer Portal opens strictly with valid ?portal=<token>
   if (pathname === '/login' || pathname === '/register') {
+    // A Retailer Portal token in the URL is an explicit retailer-only entry
+    // point. Never route it to the Owner console, even if an Owner session
+    // happens to be active in this browser.
+    if (portalToken) {
+      if (role === 'retailer') {
+        return <RetailerWorkspace initialSection="overview" />;
+      }
+      return <AuthPages mode="login" portalToken={portalToken} onNavigate={navigate} />;
+    }
     if (role === 'owner') {
       return <OwnerWorkspace onNavigate={navigate} />;
     }
@@ -485,9 +465,8 @@ function AppRouter() {
     if (role === 'retailer') {
       return <RetailerWorkspace initialSection={pathname === '/scan' ? 'scan' : 'overview'} />;
     }
-    if (role === 'owner') {
-      return <OwnerWorkspace onNavigate={navigate} />;
-    }
+    // Owners must not land on the Owner console through a retailer path;
+    // a retailer session is required here.
     return <AuthPages mode="retailer-restricted" onNavigate={navigate} />;
   }
 

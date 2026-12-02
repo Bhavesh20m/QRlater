@@ -3,8 +3,14 @@ import { Check, Copy, Download, ExternalLink, FileText, Nfc, QrCode } from 'luci
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog.tsx';
 import { Button } from './ui/button.tsx';
 import { buildQrSvgString, downloadQrPng, downloadQrSvg, downloadSinglePrintPdf } from '../lib/qrRenderer.ts';
+import {
+  QR_DESIGN_PRESETS,
+  findQrDesignPreset,
+  readStoredQrDesignPresetId,
+  storeQrDesignPresetId,
+} from '../lib/qrDesignPresets.ts';
 import { buildPermanentCardUrl } from '../shared/validation.ts';
-import { DEFAULT_QR_DESIGN, type CardRecord } from '../types/platform.ts';
+import type { CardRecord } from '../types/platform.ts';
 
 interface CardQrNfcModalProps {
   card: CardRecord | null;
@@ -23,18 +29,34 @@ export function CardQrNfcModal({
 }: CardQrNfcModalProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [busyExport, setBusyExport] = useState(false);
+  const [presetId, setPresetId] = useState<string>(() => readStoredQrDesignPresetId());
 
   const permanentUrl = useMemo(() => {
     if (!card) return '';
     return buildPermanentCardUrl(baseUrl || window.location.origin, card.slug);
   }, [baseUrl, card]);
 
+  const design = useMemo(() => findQrDesignPreset(presetId).design, [presetId]);
+
   const svgMarkup = useMemo(() => {
     if (!permanentUrl) return '';
-    return buildQrSvgString(permanentUrl, { ...DEFAULT_QR_DESIGN, size: 220 });
+    return buildQrSvgString(permanentUrl, { ...design, size: 220 });
+  }, [permanentUrl, design]);
+
+  const presetPreviews = useMemo(() => {
+    if (!permanentUrl) return [];
+    return QR_DESIGN_PRESETS.map((preset) => ({
+      ...preset,
+      svg: buildQrSvgString(permanentUrl, { ...preset.design, size: 48, margin: 2 }),
+    }));
   }, [permanentUrl]);
 
   if (!card) return null;
+
+  const selectPreset = (id: string) => {
+    setPresetId(id);
+    storeQrDesignPresetId(id);
+  };
 
   const copyPermanentUrl = async () => {
     await navigator.clipboard.writeText(permanentUrl);
@@ -45,20 +67,20 @@ export function CardQrNfcModal({
   const handlePng = async () => {
     setBusyExport(true);
     try {
-      await downloadQrPng(permanentUrl, DEFAULT_QR_DESIGN, card.cardCode, 1024);
+      await downloadQrPng(permanentUrl, design, card.cardCode, 1024);
     } finally {
       setBusyExport(false);
     }
   };
 
   const handleSvg = () => {
-    downloadQrSvg(permanentUrl, DEFAULT_QR_DESIGN, card.cardCode);
+    downloadQrSvg(permanentUrl, design, card.cardCode);
   };
 
   const handlePdf = async () => {
     setBusyExport(true);
     try {
-      await downloadSinglePrintPdf(permanentUrl, DEFAULT_QR_DESIGN, {
+      await downloadSinglePrintPdf(permanentUrl, design, {
         widthInches: 3.5,
         heightInches: 2,
         businessName: card.name,
@@ -72,7 +94,7 @@ export function CardQrNfcModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-indigo-600" />
@@ -104,6 +126,47 @@ export function CardQrNfcModal({
               </div>
               <p className="mt-1.5 text-xs text-slate-500">
                 Both the printed QR code and NFC NDEF tag encode this permanent URL. Updating the destination never changes this link.
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">QR Design</p>
+                <p className="text-[11px] text-slate-500">{findQrDesignPreset(presetId).label}</p>
+              </div>
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {presetPreviews.map((preset) => {
+                  const selected = preset.id === presetId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => selectPreset(preset.id)}
+                      aria-pressed={selected}
+                      title={preset.description}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 transition ${
+                        selected
+                          ? 'border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-200'
+                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className="w-11 h-11 flex items-center justify-center overflow-hidden rounded-md bg-white"
+                        dangerouslySetInnerHTML={{ __html: preset.svg }}
+                      />
+                      <span
+                        className={`text-[10px] font-medium leading-tight ${
+                          selected ? 'text-indigo-700' : 'text-slate-600'
+                        }`}
+                      >
+                        {preset.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Applies to the preview and every download — PNG, SVG and the print PDF.
               </p>
             </div>
 
@@ -143,6 +206,7 @@ export function CardQrNfcModal({
             </div>
           </div>
         </div>
+
       </DialogContent>
     </Dialog>
   );

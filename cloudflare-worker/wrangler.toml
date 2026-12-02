@@ -1,0 +1,24 @@
+# QRLater Cloudflare Worker + D1 QR Redirect Engine
+# Docs: https://developers.cloudflare.com/workers/
+# Deploy: cd cloudflare-worker && npx wrangler deploy
+
+name = "qrlater-qr-redirect"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 Database binding
+# Create with: npx wrangler d1 create qrlater-qr-db
+# Then replace <DATABASE_ID> below with the returned database_id
+[[d1_databases]]
+binding = "DB"
+database_name = "qrlater-qr-db"
+database_id = "0a4a837b-08e6-4dec-a679-4b232046615f"
+
+# Environment variables (set via wrangler secret or dashboard)
+# ADMIN_API_SECRET: Bearer token for admin API endpoints
+# Set with: npx wrangler secret put ADMIN_API_SECRET
+
+[vars]
+# CORS allowed origins (comma-separated). Add your AntiDeploy frontend URL.
+ALLOWED_ORIGINS = "https://qrlater.antideploy.app"

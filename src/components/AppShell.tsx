@@ -23,7 +23,6 @@ export type OwnerSection =
   | 'overview'
   | 'retailers'
   | 'inventory'
-  | 'common_qr_batches'
   | 'approvals'
   | 'ai_reviews'
   | 'analytics'
@@ -32,7 +31,6 @@ export type OwnerSection =
 export type RetailerSection =
   | 'overview'
   | 'scan'
-  | 'commonqr'
   | 'assigned'
   | 'activated'
   | 'reviews'
@@ -61,7 +59,6 @@ const OWNER_HEADINGS: Record<string, { title: string; subtitle: string }> = {
   overview: { title: 'Owner Dashboard', subtitle: 'Platform health, activity, and pending decisions' },
   retailers: { title: 'Owners & Retailers', subtitle: 'Provision accounts, invitations, and access' },
   inventory: { title: 'Card Inventory', subtitle: 'Serialized NFC and QR card lifecycle' },
-  common_qr_batches: { title: 'Common QR Batches', subtitle: 'Shared destination batches and progress' },
   approvals: { title: 'Approvals Queue', subtitle: 'Destination changes and transfer requests' },
   ai_reviews: { title: 'AI Reviews', subtitle: 'Review experience configuration and analytics' },
   analytics: { title: 'Analytics & Audit Logs', subtitle: 'Scan telemetry and immutable audit trail' },
@@ -71,7 +68,6 @@ const OWNER_HEADINGS: Record<string, { title: string; subtitle: string }> = {
 const RETAILER_HEADINGS: Record<string, { title: string; subtitle: string }> = {
   overview: { title: 'Retailer Overview', subtitle: 'Your cards, activity, and quick actions' },
   scan: { title: 'Scan All-in-One', subtitle: 'Activate any assigned card in one scan' },
-  commonqr: { title: 'Configure Cards', subtitle: 'Set destinations sequentially for your batch' },
   assigned: { title: 'Assigned Cards', subtitle: 'Cards allocated to your business' },
   activated: { title: 'Activated Cards', subtitle: 'Live destinations and permanent links' },
   reviews: { title: 'AI Reviews', subtitle: 'Review performance for your business' },
@@ -95,7 +91,6 @@ export function AppShell({
     { id: 'overview', label: 'Owner Dashboard', icon: LayoutDashboard },
     { id: 'retailers', label: 'Owners & Retailers', icon: Users },
     { id: 'inventory', label: 'Card Inventory', icon: CreditCard },
-    { id: 'common_qr_batches', label: 'Common QR Batches', icon: QrCode },
     { id: 'approvals', label: 'Approvals Queue', icon: CheckSquare, badge: pendingCount > 0 ? pendingCount : undefined },
     { id: 'ai_reviews', label: 'AI Reviews', icon: Sparkles },
     { id: 'analytics', label: 'Analytics & Audit', icon: Activity },
@@ -103,7 +98,6 @@ export function AppShell({
   ];
 
   const retailerNav: NavItem[] = [
-    { id: 'commonqr', label: 'Configure Cards', icon: QrCode, primary: true },
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'scan', label: 'Scan All-in-One', icon: Nfc },
     { id: 'assigned', label: 'Assigned Cards', icon: QrCode },
